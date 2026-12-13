@@ -18,7 +18,9 @@ button,select,textarea,input{font:inherit;color:inherit}
 button{min-height:48px;padding:0 16px;border:2px solid var(--ink);background:none;border-radius:8px;font-weight:600;margin:4px 6px 4px 0}
 button.go{background:var(--red);border-color:var(--red);color:#fff;width:100%;font-size:20px;min-height:60px}
 button.pick[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}.two button{margin:0}
 textarea,input,select{width:100%;padding:10px;border:1px solid var(--grey);border-radius:8px;background:var(--bg);font-size:16px}
+select{margin:4px 0}
 textarea{min-height:90px}
 .box{border:2px solid var(--red);border-radius:8px;padding:10px 12px;margin:12px 0;font-size:16px}
 .cue{background:var(--red);color:#fff;border-radius:8px;padding:20px;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;margin:12px 0}
@@ -28,12 +30,15 @@ textarea{min-height:90px}
 #lines{font-size:15px;max-height:35vh;overflow:auto;border-top:1px solid var(--grey);margin-top:8px}
 #lines div{padding:5px 0;border-bottom:1px solid var(--soft)}
 #lines .c{color:var(--red);font-weight:600}
+#lines .them{font-weight:600}
 details{background:var(--soft);border-radius:8px;padding:10px 12px;margin:10px 0}
 summary{font-weight:600;min-height:32px;cursor:pointer}
 ol{padding-left:22px;margin:6px 0}
 label.t{display:flex;gap:10px;align-items:center;min-height:44px}
-label.t input{width:22px;height:22px}
-#recap{white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:14px}
+label.t input{width:22px;height:22px;flex:none}
+.recap{white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:14px}
+#hist .recap{background:var(--bg);margin:6px 0 12px;font-size:15px}
+#dark{position:fixed;inset:0;background:#000;color:#333;display:flex;align-items:flex-end;justify-content:center;padding:40px;font-size:15px;z-index:9}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -59,66 +64,80 @@ label.t input{width:22px;height:22px}
 <p class="q" id="keyMsg"></p>
 </details>
 
+<h2>Mode</h2>
+<div class="two"><button class="pick" id="mReal" aria-pressed="true">Real conversation</button><button class="pick" id="mPrac" aria-pressed="false">Practice with Claude</button></div>
+<p class="q" id="modeHelp"></p>
+
 <h2>Situation</h2>
 <div id="sits"></div>
 <h2>Your goal and notes</h2>
 <textarea id="goal"></textarea>
-<h2>How often to cue</h2>
-<select id="often"><option value="20">Often (up to every 20 seconds)</option><option value="60" selected>Normal (up to once a minute)</option><option value="180">Rarely (up to every 3 minutes)</option></select>
+
+<h2>Settings</h2>
 <label class="t"><input type="checkbox" id="demo"> Free test mode: no key needed, uses sample cues instead of Claude</label>
+<select id="often" aria-label="How often to cue"><option value="20">Cue often (up to every 20 seconds)</option><option value="60" selected>Cue normally (up to once a minute)</option><option value="180">Cue rarely (up to every 3 minutes)</option></select>
 <label class="t"><input type="checkbox" id="voiceOn" checked> Say cues out loud (otherwise a beep)</label>
+<select id="speed" aria-label="Voice speed"><option value="140">Voice speed: slow</option><option value="165" selected>Voice speed: normal</option><option value="195">Voice speed: fast</option></select>
+<button id="testVoice">Test the voice</button>
 <label class="t"><input type="checkbox" id="force" checked> Use the iPhone mic even with headphones (recommended)</label>
 <button class="go" id="start">Start coaching</button>
 <p class="q">Tell the people you're talking with that you're using an AI helper. Some states require everyone's consent. Not legal advice.</p>
+
+<details id="histBox" hidden><summary>Past sessions</summary><div id="hist"></div><button id="clearHist">Delete past sessions</button></details>
 </section>
 
 <section id="run" hidden>
 <div class="cue idle"><small id="cueLabel">Cue</small><b id="cue">Listening</b></div>
 <div id="live"></div>
-<button id="cueNow">Cue me now</button><button id="repeat">Repeat cue</button><button id="stop">Stop and recap</button>
+<button id="cueNow">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="darkBtn">Dark screen</button><button id="stop">Stop and recap</button>
 <div id="lines"></div>
 </section>
 
 <section id="done" hidden>
 <h2>Recap</h2>
-<div id="recap">Writing your recap</div>
+<div class="recap" id="recap">Writing your recap</div>
 <button id="copy">Copy recap</button><button id="again">New session</button>
 </section>
 </main>
+<div id="dark" hidden>Still listening. Tap anywhere to wake the screen.</div>
 <script>
 {
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const SITS=[
- ['Dinner with family','Catch up and keep it warm. Ask good follow-up questions.'],
- ['Buying a used car','Seller is asking $16,500. I want to pay $14,500 or less.'],
- ['Job interview','Show I am organized and ask good questions about the team.'],
- ['Asking for a raise','Ask for a 10% raise. I took on two extra projects this year.'],
- ['Traffic stop','Stay calm, polite and honest.'],
- ['Work meeting','Push back on the deadline without sounding negative.'],
- ['First date','Keep it easy and ask good follow-up questions.'],
- ['Something else','']];
-let sit=+store.get('coach_sit',0);
+ ['Dinner with family','my dad','Catch up and keep it warm. Ask good follow-up questions.'],
+ ['Buying a used car','the car seller','Seller is asking $16,500. I want to pay $14,500 or less.'],
+ ['Job interview','the interviewer','Show I am organized and ask good questions about the team.'],
+ ['Asking for a raise','my manager','Ask for a 10% raise. I took on two extra projects this year.'],
+ ['Traffic stop','a police officer','Stay calm, polite and honest.'],
+ ['Work meeting','a coworker','Push back on the deadline without sounding negative.'],
+ ['First date','my date','Keep it easy and ask good follow-up questions.'],
+ ['Something else','the other person','']];
+let sit=Math.min(+store.get('coach_sit',0)||0,SITS.length-1),mode=store.get('coach_mode','real');
 $('sits').innerHTML=SITS.map((s,i)=>`<button class="pick" data-i="${i}" aria-pressed="${i==sit}">${s[0]}</button>`).join('');
-$('goal').value=store.get('coach_goal',SITS[sit][1]);
-$('often').value=store.get('coach_often','60');$('demo').checked=store.get('coach_demo','1')=='1'&&!store.get('coach_key','');
-$('sits').onclick=e=>{const b=e.target.closest('button');if(!b)return;const old=SITS[sit][1];sit=+b.dataset.i;store.set('coach_sit',sit);
+$('goal').value=store.get('coach_goal',SITS[sit][2]);
+$('often').value=store.get('coach_often','60');$('speed').value=store.get('coach_speed','165');
+$('demo').checked=store.get('coach_demo','1')=='1'&&!store.get('coach_key','');
+$('sits').onclick=e=>{const b=e.target.closest('button');if(!b)return;const old=SITS[sit][2];sit=+b.dataset.i;store.set('coach_sit',sit);
  for(const x of $('sits').children)x.setAttribute('aria-pressed',x===b);
- if(!$('goal').value.trim()||$('goal').value==old)$('goal').value=SITS[sit][1];};
+ if(!$('goal').value.trim()||$('goal').value==old)$('goal').value=SITS[sit][2];};
+const setMode=m=>{mode=m;store.set('coach_mode',m);$('mReal').setAttribute('aria-pressed',m=='real');$('mPrac').setAttribute('aria-pressed',m=='prac');
+ $('modeHelp').textContent=m=='real'?'Listens to a real conversation and coaches you.':'Claude plays the other person out loud. Talk back to rehearse, and get a tip after each reply. Headphones work best.';};
+$('mReal').onclick=()=>setMode('real');$('mPrac').onclick=()=>setMode('prac');setMode(mode);
 
 // ---- key ----
 const keyOk=()=>!!store.get('coach_key','');
-const keyUI=()=>{$('keySum').textContent=keyOk()?'Claude key saved (tap to change)':'Step 1: Add your Claude key (skip it to use Free test mode)';$('keyBox').open=false;};
+const keyUI=()=>{$('keySum').textContent=keyOk()?'Claude key saved (tap to change)':'Step 1: Add your Claude key (skip it to use Free test mode)';};
 keyUI();
 $('saveKey').onclick=()=>{const k=$('key').value.trim();if(!/^sk-ant-/.test(k)){$('keyMsg').textContent='That does not look like a Claude key. It starts with sk-ant-';return}
- store.set('coach_key',k);$('key').value='';$('keyMsg').textContent='Saved on this phone.';keyUI();$('keyBox').open=true;};
+ store.set('coach_key',k);$('key').value='';$('keyMsg').textContent='Saved on this phone.';$('demo').checked=false;keyUI();};
 $('forget').onclick=()=>{store.del('coach_key');$('keyMsg').textContent='Key removed from this phone.';keyUI();};
 $('testKey').onclick=async()=>{$('keyMsg').textContent='Testing';try{const t=await claude('Reply with the word OK.',5);$('keyMsg').textContent='Key works. Claude said: '+t;}catch(e){$('keyMsg').textContent=e.message}};
 
 // ---- Claude ----
 let spent=0;
 async function claude(text,max,system){
- const key=store.get('coach_key','');if(!key)throw new Error('Add your Claude key first (Step 1).');
+ const key=store.get('coach_key','');if(!key)throw new Error('Add your Claude key first (Step 1), or tick Free test mode.');
  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':key,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
   body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:max,thinking:{type:'disabled'},...(system?{system}:{}),messages:[{role:'user',content:text}]})});
  const j=await r.json().catch(()=>({}));
@@ -128,16 +147,21 @@ async function claude(text,max,system){
 
 // ---- sound ----
 let ctx=null,ms=null,msLoading=null;
-const out=()=>{const g=ctx.createGain();g.gain.value=2.5;const c=ctx.createDynamicsCompressor();g.connect(c);c.connect(ctx.destination);return g};
+const audio=()=>{try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}};
 function beep(){try{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;g.gain.value=1;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.18)}catch(e){}}
 function loadVoice(){if(msLoading)return msLoading;const base='https://cdn.jsdelivr.net/npm/mespeak@2.0.2/';
  msLoading=(async()=>{const m=await import(base+'+esm');const x=m.default||m;
   const [c,v]=await Promise.all([fetch(base+'src/mespeak_config.json').then(r=>r.json()),fetch(base+'voices/en/en-us.json').then(r=>r.json())]);
-  x.loadConfig(c);x.loadVoice(v);ms=x;return x})().catch(e=>{note('Voice could not load, using a beep instead');ms=null;return null});
+  x.loadConfig(c);x.loadVoice(v);ms=x;return x})().catch(e=>{note('Voice could not load, using a beep instead');ms=null;msLoading=null;return null});
  return msLoading;}
-async function say(text){if(!$('voiceOn').checked||!ms){beep();return}
- try{const raw=ms.speak(text,{rawdata:'array',speed:160,amplitude:200});const buf=await ctx.decodeAudioData(new Uint8Array(raw).buffer);
-  const s=ctx.createBufferSource();s.buffer=buf;s.connect(out());s.start();}catch(e){beep()}}
+let speaking=0;
+function say(text){return new Promise(async done=>{
+ if(!$('voiceOn').checked){beep();return done()}
+ if(!ms)await loadVoice();if(!ms){beep();return done()}
+ try{const raw=ms.speak(text,{rawdata:'array',speed:+$('speed').value,amplitude:200});const buf=await ctx.decodeAudioData(new Uint8Array(raw).buffer);
+  const s=ctx.createBufferSource();s.buffer=buf;const g=ctx.createGain();g.gain.value=2.5;const c=ctx.createDynamicsCompressor();s.connect(g);g.connect(c);c.connect(ctx.destination);
+  speaking++;s.onended=()=>{speaking--;done()};s.start();}catch(e){beep();done()}});}
+$('testVoice').onclick=async()=>{audio();store.set('coach_speed',$('speed').value);$('testVoice').textContent='Loading voice';await say('Ask a follow up question');$('testVoice').textContent='Test the voice'};
 
 // ---- mic + status ----
 let hold=null;
@@ -153,80 +177,112 @@ if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange
 
 // ---- listening ----
 const R=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,on=false,lines=[],seq=0,timer=0,busy=false,lastCue='',lastCueAt=0,lock=null;
+let rec=null,on=false,lines=[],seq=0,timer=0,busy=false,lastCue='',lastCueAt=0,lock=null,lastEvt=0,startedAt=0;
 const state=t=>$('nowState').textContent=t;
 function note(t){const d=document.createElement('div');d.className='q';d.textContent=t;$('lines').prepend(d)}
-function addLine(t,cue){lines.push({t,cue});const d=document.createElement('div');if(cue)d.className='c';d.textContent=(cue?'Cue: ':'')+t;$('lines').prepend(d)}
+function addLine(t,kind){lines.push({t,kind:kind||'heard'});const d=document.createElement('div');if(kind=='cue')d.className='c';if(kind=='them')d.className='them';
+ d.textContent=(kind=='cue'?'Cue: ':kind=='them'?'Them: ':kind=='me'?'You: ':'')+t;$('lines').prepend(d)}
 function listen(){rec=new R();rec.continuous=true;rec.interimResults=true;rec.lang='en-US';
- rec.onresult=e=>{let live='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
-   if(r.isFinal){const t=r[0].transcript.trim();if(t){addLine(t);clearTimeout(timer);timer=setTimeout(()=>autoCue(),1200)}}else live+=r[0].transcript}
+ rec.onstart=()=>{lastEvt=Date.now()};
+ rec.onresult=e=>{lastEvt=Date.now();if(speaking&&mode=='prac')return;let live='';
+  for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
+   if(r.isFinal){const t=r[0].transcript.trim();if(t){addLine(t,mode=='prac'?'me':'heard');clearTimeout(timer);timer=setTimeout(afterPause,mode=='prac'?1500:1200)}}else live+=r[0].transcript}
   seq++;$('live').textContent=live;if(live)clearTimeout(timer);};
  rec.onerror=e=>{if(e.error=='not-allowed'){note('Microphone blocked. Allow it in Safari settings for this site.');stopAll()}};
  rec.onend=()=>{if(on)setTimeout(()=>{if(on)try{listen()}catch(x){}},250)};
  try{rec.start();state('listening')}catch(e){}}
+setInterval(()=>{if(on&&rec&&!speaking&&Date.now()-lastEvt>30000){lastEvt=Date.now();try{rec.abort()}catch(e){}}},5000);
 async function keepAwake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(on&&document.visibilityState=='visible')keepAwake()});
+function afterPause(){if(!on)return;if(mode=='prac'){practiceTurn(false);return}if(Date.now()-lastCueAt<(+$('often').value)*1000)return;askCue(false)}
+const showCue=c=>{lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='Cue';document.querySelector('.cue').className='cue';addLine(c,'cue')};
 
 // ---- free test mode ----
 const DEMO=[[/\$|\bprice|dollars|cost|pay\b/i,['Ask for their best price','Stay quiet and let them talk','Ask what is included']],
  [/\?|^(how|what|why|when|where|do|did|are|is)\b/i,['Answer, then ask one back','Keep your answer short']],
  [/\b(sorry|sad|tough|hard|hurt|pain|tired|stress)/i,['Ask how they are holding up','Say that sounds hard']],
  [/\b(work|job|boss|money)\b/i,['Ask what they enjoy most','Ask what is next for them']],
- [/./,['Ask a follow-up question','Share a short story of yours','Ask what they think','Repeat back what you heard']]];
-let demoN=0;
-async function demoCue(){await new Promise(r=>setTimeout(r,700));const t=(lines.filter(l=>!l.cue).slice(-1)[0]||{t:''}).t;
- const set=DEMO.find(d=>d[0].test(t))[1];return set[demoN++%set.length];}
+ [/./,['Ask a follow up question','Share a short story of yours','Ask what they think','Repeat back what you heard']]];
+const DEMO_REPLIES=['Hmm, tell me more about that.','I am not sure that works for me. Why should I agree?','Okay. What else is on your mind?','That is interesting. How did that happen?','I hear you, but I need something better than that.'];
+let demoN=0;const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const lastSaid=()=>(lines.filter(l=>l.kind=='heard'||l.kind=='me').slice(-1)[0]||{t:''}).t;
+async function demoCue(){await wait(700);const set=DEMO.find(d=>d[0].test(lastSaid()))[1];return set[demoN++%set.length];}
 
 // ---- cues ----
 const SYS=`You are a discreet conversation coach. Your cue is spoken into the user's earbud during a live, in-person conversation.
 Rules:
 - Reply with ONE cue of 3 to 8 plain words: an action or short idea the user can put in their own words. No quotes, no explanation, no punctuation at the end.
+- Prefer specific cues that use details from the conversation over generic advice.
 - Reply exactly NONE when the user doesn't need help right now: small talk is flowing, they just asked something good, or a cue would interrupt.
 - Never suggest lying, deceiving, threatening or hiding facts.
 - In a police or legal encounter, only coach calm, polite, honest behavior and basic rights: keep hands visible, you may politely decline a search, you may ask if you are free to go.
 - Do not repeat a recent cue.
 The transcript comes from one microphone and does not say who spoke. Work it out from context. The user is the one pursuing the goal.`;
-function autoCue(){if(!on)return;if(Date.now()-lastCueAt<(+$('often').value)*1000)return;askCue(false)}
+const context=()=>`Situation: ${SITS[sit][0]} (talking with ${SITS[sit][1]})\nUser's goal and notes: ${$('goal').value.trim()||'(none)'}`;
+const recent=n=>lines.slice(-n).map(l=>({cue:'[cue given] ',them:'Them: ',me:'User: ',heard:''}[l.kind])+l.t).join('\n');
+const clean=c=>c.split('\n')[0].replace(/^(cue|tip):\s*/i,'').replace(/^["'“]|["'”.]$/g,'').trim();
 async function askCue(manual){if(busy||!on)return;busy=true;const start=seq;state('thinking');
- const recent=lines.slice(-18).map(l=>(l.cue?'[cue given] ':'')+l.t).join('\n');
- const u=`Situation: ${SITS[sit][0]}\nUser's goal and notes: ${$('goal').value.trim()||'(none)'}\n\nRecent conversation, oldest first:\n${recent||'(nothing yet)'}\n\n${manual?'The user tapped "Cue me now", so always give a cue.':'Give a cue only if it would clearly help.'}`;
- try{let c=($('demo').checked?await demoCue():await claude(u,40,SYS)).split('\n')[0].replace(/^["'“]|["'”.]$/g,'').trim();
-  if(!c||/^none\b/i.test(c)){}
-  else if(!manual&&seq-start>2){note('Skipped a late cue: '+c)}
-  else{lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='Cue';document.querySelector('.cue').className='cue';addLine(c,true);say(c)}
- }catch(e){note(e.message);if(/key|credit/i.test(e.message)){$('cue').textContent=e.message}}
+ try{const c=clean($('demo').checked?await demoCue():await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped "Cue me now", so always give a cue.':'Give a cue only if it would clearly help.'}`,40,SYS));
+  if(!c||/^none\b/i.test(c)){if(manual)note('No cue right now')}
+  else if(!manual&&seq-start>2)note('Skipped a late cue: '+c);
+  else{showCue(c);say(c)}
+ }catch(e){note(e.message);if(/key|credit/i.test(e.message))$('cue').textContent=e.message}
  busy=false;if(on)state('listening');}
+$('more').onclick=async()=>{if(!lastCue||busy)return;busy=true;state('thinking');
+ try{const t=$('demo').checked?(await wait(600),'That sounds interesting, tell me more about it.'):await claude(`${context()}\n\nRecent conversation:\n${recent(12)}\n\nThe last cue was: "${lastCue}". Give ONE natural example sentence the user could say to act on it, under 20 words, in plain spoken English. Reply with the sentence only.`,60,'You help someone find words in a live conversation. Never suggest lying or deceiving.');
+  const s=t.replace(/^["'“]|["'”]$/g,'');addLine('Example: '+s,'cue');$('cue').textContent=s;$('cueLabel').textContent='You could say';say(s);
+ }catch(e){note(e.message)}busy=false;if(on)state('listening');};
+
+// ---- practice ----
+async function practiceTurn(opening){if(busy||!on)return;busy=true;state('Claude is answering');
+ try{let reply,cue;
+  if($('demo').checked){await wait(800);reply=opening?'Hi there. So, what did you want to talk about?':DEMO_REPLIES[demoN++%DEMO_REPLIES.length];cue=await demoCue();}
+  else{const t=await claude(`You are role-playing ${SITS[sit][1]} so the user can rehearse.\n${context()}\nStay in character: realistic, a little challenging but fair, 1 to 3 short spoken sentences, no stage directions.\nThen, as a separate coach, give one 3 to 8 word tip for the user's next reply. Never suggest lying.\n\nConversation so far:\n${recent(30)||'(nothing yet)'}\n\n${opening?'Open the conversation.':'Reply to the user.'}\nAnswer in exactly this format:\nREPLY: <what you say>\nCUE: <tip>`,220);
+   reply=((t.match(/REPLY:\s*([\s\S]*?)(?:\n\s*CUE:|$)/i)||[])[1]||t).trim();cue=clean((t.match(/CUE:\s*(.*)/i)||[])[1]||'');}
+  addLine(reply,'them');state('Claude is speaking');await say(reply);
+  if(cue)showCue(cue);
+ }catch(e){note(e.message)}
+ await wait(300);busy=false;if(on)state('your turn');}
+
+// ---- history ----
+const hist=()=>{try{return JSON.parse(store.get('coach_hist','[]'))}catch(e){return[]}};
+function showHist(){const h=hist();$('histBox').hidden=!h.length;$('hist').textContent='';
+ for(const s of h){const t=document.createElement('b');t.textContent=s.when+' · '+s.sit;const d=document.createElement('div');d.className='recap';d.textContent=s.recap;$('hist').append(t,d)}}
+showHist();
+$('clearHist').onclick=()=>{store.del('coach_hist');showHist()};
 
 // ---- start / stop ----
 $('start').onclick=async()=>{
- store.set('coach_goal',$('goal').value);store.set('coach_often',$('often').value);
- store.set('coach_demo',$('demo').checked?'1':'0');
+ store.set('coach_goal',$('goal').value);store.set('coach_often',$('often').value);store.set('coach_speed',$('speed').value);store.set('coach_demo',$('demo').checked?'1':'0');
  if(!keyOk()&&!$('demo').checked){$('keyBox').open=true;$('keyMsg').textContent='Add your Claude key first, or tick Free test mode.';$('keyBox').scrollIntoView();return}
- if(!R){$('nowState').textContent='This browser cannot listen. Open the page in Safari.';return}
- try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
- beep();
+ if(!R){state('This browser cannot listen. Open the page in Safari.');return}
+ audio();beep();
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){state('microphone blocked: allow it for this site in Safari');return}
- lines=[];seq=0;lastCue='';lastCueAt=0;spent=0;$('cost').textContent='';$('lines').innerHTML='';
+ lines=[];seq=0;lastCue='';lastCueAt=0;spent=0;busy=false;startedAt=Date.now();$('cost').textContent='';$('lines').innerHTML='';$('live').textContent='';
  on=true;$('demoTag').hidden=!$('demo').checked;$('setup').hidden=true;$('done').hidden=true;$('run').hidden=false;
- $('cue').textContent='Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';
+ $('cueNow').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';
  const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label)))await forcePhone();
- showNow();keepAwake();if($('voiceOn').checked)loadVoice();listen();};
+ showNow();keepAwake();if($('voiceOn').checked)loadVoice();listen();
+ if(mode=='prac')practiceTurn(true);};
 $('cueNow').onclick=()=>askCue(true);
-$('repeat').onclick=()=>{if(lastCue)say(lastCue)};
+$('repeat').onclick=()=>{if(lastCue)say($('cue').textContent)};
+$('darkBtn').onclick=()=>{$('dark').hidden=false};$('dark').onclick=()=>{$('dark').hidden=true};
 function stopAll(){on=false;clearTimeout(timer);try{rec&&rec.abort()}catch(e){}if(hold){hold.getTracks().forEach(t=>t.stop());hold=null}
- if(lock){lock.release().catch(()=>{});lock=null}state('stopped');showNow();}
+ if(lock){lock.release().catch(()=>{});lock=null}$('dark').hidden=true;state('stopped');showNow();}
+function saveHist(recap){const h=hist();h.unshift({when:new Date().toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),sit:SITS[sit][0]+(mode=='prac'?' (practice)':''),recap});store.set('coach_hist',JSON.stringify(h.slice(0,10)));showHist()}
 $('stop').onclick=async()=>{stopAll();$('run').hidden=true;$('done').hidden=false;
- const said=lines.filter(l=>!l.cue).map(l=>l.t);if(said.length<2){$('recap').textContent='Not enough was heard to write a recap.';return}
+ const said=lines.filter(l=>l.kind=='heard'||l.kind=='me');const mins=Math.max(1,Math.round((Date.now()-startedAt)/60000));
+ if(said.length<2){$('recap').textContent='Not enough was heard to write a recap.';return}
+ if($('demo').checked){const t=`Test mode recap: ${mins} min, heard ${said.length} phrases, gave ${lines.filter(l=>l.kind=='cue').length} sample cues. With your Claude key, a real recap of the conversation appears here.`;$('recap').textContent=t;saveHist(t);return}
  $('recap').textContent='Writing your recap';
- if($('demo').checked){$('recap').textContent=`Test mode recap: heard ${said.length} phrases and gave ${lines.length-said.length} sample cues. With your Claude key, this is where a real recap of the conversation appears.`;return}
- try{$('recap').textContent=await claude(`Write a short recap for the user of this conversation. Situation: ${SITS[sit][0]}. Goal: ${$('goal').value.trim()||'(none)'}.
-Transcript from one mic, speakers not labeled, cue lines were private tips to the user:
-${lines.slice(-150).map(l=>(l.cue?'[cue] ':'')+l.t).join('\n')}
+ try{const t=await claude(`Write a short recap for the user of this ${mode=='prac'?'practice ':''}conversation (${mins} minutes). ${context()}
+Transcript (unlabeled lines are from one mic, speakers not marked; [cue given] lines were private tips to the user):
+${recent(150)}
 
-Plain text, no markdown, under 120 words:
+Plain text, no markdown, under 130 words:
 What happened: two sentences.
 What went well: one or two points.
-Try next time: two honest, specific suggestions.`,350)}catch(e){$('recap').textContent=e.message}};
+Try next time: two honest, specific suggestions.`,350);$('recap').textContent=t;saveHist(t)}catch(e){$('recap').textContent=e.message}};
 $('copy').onclick=()=>navigator.clipboard.writeText($('recap').textContent).then(()=>$('copy').textContent='Copied',()=>$('copy').textContent='Copy failed');
 $('again').onclick=()=>{$('done').hidden=true;$('setup').hidden=false;$('copy').textContent='Copy recap';state('ready')};
 }
