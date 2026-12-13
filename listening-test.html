@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listening test</title>
+<style>
+body{margin:0;font:17px/1.45 -apple-system,system-ui,sans-serif;background:#fff;color:#111}
+@media(prefers-color-scheme:dark){body{background:#111;color:#eee}}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:28px;margin:8px 0}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 16px;margin:4px 4px 4px 0;border:2px solid currentColor;background:none;color:inherit;border-radius:8px}
+button.go{background:#e4002b;border-color:#e4002b;color:#fff}
+#live{min-height:3em;padding:10px;background:rgba(128,128,128,.15);border-radius:8px;margin:10px 0}
+#stats{font-size:15px}
+#log{font:13px/1.4 ui-monospace,monospace;white-space:pre-wrap;max-height:40vh;overflow:auto;border-top:1px solid #888;padding-top:8px}
+label{display:flex;gap:8px;align-items:center;min-height:44px}
+input{width:22px;height:22px}
+</style>
+</head>
+<body>
+<main>
+<h1>Listening test</h1>
+<p>Open this in Safari. Play a podcast or TV nearby and press Start. It does not use any Claude credits.</p>
+<button class="go" id="go">Start listening</button>
+<button id="mic">Which mic is used?</button>
+<button id="say">Speak a test cue</button>
+<label><input type="checkbox" id="auto"> Speak a test cue every 30 seconds while listening</label>
+<div id="live">Not listening</div>
+<div id="stats"></div>
+<button id="copy">Copy results</button>
+<div id="log"></div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,on=false,t0=0,words=0,restarts=0,lastWord=0,cues=0,lock=null,tick=0,autoT=0;
+const log=m=>{const s=((Date.now()-(t0||Date.now()))/1000).toFixed(0).padStart(4)+'s  '+m;$('log').textContent=s+'\n'+$('log').textContent;};
+const stats=()=>{if(!t0)return;const m=((Date.now()-t0)/60000).toFixed(1);const gap=lastWord?((Date.now()-lastWord)/1000).toFixed(0):'-';
+ $('stats').textContent=`Listening for ${m} min · ${words} words heard · ${restarts} restarts · ${cues} cues spoken · last words ${gap}s ago`;};
+log('Device: '+navigator.userAgent.replace(/^.*?\(/,'(').slice(0,90));
+log('Speech recognition '+(R?'is available':'is NOT available in this browser'));
+log('Opened as '+(navigator.standalone||matchMedia('(display-mode: standalone)').matches?'home-screen app':'Safari tab'));
+
+function startRec(){
+ rec=new R();rec.continuous=true;rec.interimResults=true;rec.lang='en-US';
+ rec.onresult=e=>{let live='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
+  if(r.isFinal){const t=r[0].transcript.trim();words+=t.split(/\s+/).filter(Boolean).length;log('Heard: '+t)}else live+=r[0].transcript}
+  lastWord=Date.now();$('live').textContent=live||'(listening)';};
+ rec.onerror=e=>log('Error: '+e.error);
+ rec.onend=()=>{if(on){restarts++;log('Listening stopped by itself. Restarting.');setTimeout(()=>{if(on)try{startRec()}catch(x){log('Restart failed: '+x.message)}},300)}};
+ rec.start();}
+
+$('go').onclick=async()=>{
+ if(on){on=false;rec&&rec.stop();clearInterval(tick);clearInterval(autoT);if(lock){lock.release().catch(()=>{});lock=null}
+  $('go').textContent='Start listening';$('live').textContent='Not listening';log('Stopped by you');stats();return}
+ if(!R){log('Cannot listen here. Try Safari.');return}
+ t0=t0||Date.now();on=true;$('go').textContent='Stop';log('Started');
+ try{startRec()}catch(x){log('Start failed: '+x.message)}
+ try{lock=await navigator.wakeLock.request('screen');log('Screen will stay awake')}catch(x){log('Screen keep-awake not available: lock the auto-lock to Never in Settings for the test')}
+ tick=setInterval(()=>{stats();if(lastWord&&Date.now()-lastWord>60000&&on)log('No words for over 60 s')},5000);
+ autoT=setInterval(()=>{if(on&&$('auto').checked)speak()},30000);};
+
+function speak(){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Ask a follow-up question');u.rate=1.1;
+ u.onend=()=>log('Cue finished speaking');speechSynthesis.speak(u);cues++;log('Speaking a test cue');}catch(x){log('Speaking failed: '+x.message)}}
+$('say').onclick=speak;
+
+$('mic').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});
+ log('Mic in use: '+(s.getAudioTracks()[0].label||'unknown'));s.getTracks().forEach(t=>t.stop());
+ const d=await navigator.mediaDevices.enumerateDevices();log('Mics on this phone: '+d.filter(x=>x.kind=='audioinput').map(x=>x.label||'unnamed').join(', '));
+ }catch(x){log('Mic check failed: '+x.name)}};
+
+$('copy').onclick=()=>{stats();navigator.clipboard.writeText($('stats').textContent+'\n\n'+$('log').textContent).then(()=>{$('copy').textContent='Copied, paste it to Claude'},()=>{$('copy').textContent='Copy failed, take a screenshot'})};
+}
+</script>
+</body>
+</html>
