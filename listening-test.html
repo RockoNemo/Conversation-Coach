@@ -22,6 +22,7 @@ input{width:22px;height:22px}
 <main>
 <h1>Listening test</h1>
 <p>Open this in Safari. Play a podcast or TV nearby and press Start. It does not use any Claude credits.</p>
+<div id="now" style="padding:12px;border:2px solid #e4002b;border-radius:8px;margin:10px 0;font-size:18px"><div><b>Microphone:</b> <span id="nowMic">tap "Which mic is used?" once to allow the mic</span></div><div><b>Sound plays on:</b> <span id="nowOut">checking</span></div></div>
 <button class="go" id="go">Start listening</button>
 <button id="mic">Which mic is used?</button>
 <button id="usePhone">Use the iPhone mic</button>
@@ -40,7 +41,7 @@ input{width:22px;height:22px}
 {
 const $=id=>document.getElementById(id);
 const R=window.SpeechRecognition||window.webkitSpeechRecognition;
-let ctx=null,hearing=false,rec=null,on=false,t0=0,words=0,restarts=0,lastWord=0,cues=0,lock=null,tick=0,autoT=0;
+let hold=null,ctx=null,hearing=false,rec=null,on=false,t0=0,words=0,restarts=0,lastWord=0,cues=0,lock=null,tick=0,autoT=0;
 const log=m=>{const s=((Date.now()-(t0||Date.now()))/1000).toFixed(0).padStart(4)+'s  '+m;$('log').textContent=s+'\n'+$('log').textContent;};
 const stats=()=>{if(!t0)return;const m=((Date.now()-t0)/60000).toFixed(1);const gap=lastWord?((Date.now()-lastWord)/1000).toFixed(0):'-';
  $('stats').textContent=`Listening for ${m} min · ${words} words heard · ${restarts} restarts · ${cues} cues spoken · last words ${gap}s ago`;};
@@ -74,19 +75,27 @@ function speak(){const st=document.querySelector('input[name=st]:checked').value
  u.onend=()=>{log('Cue finished speaking');if(st=='restart'&&on&&rec){rec.planned=true;rec.abort()}};speechSynthesis.speak(u);cues++;log('Speaking a test cue (style '+(st=='restart'?'B':'A')+')');}catch(x){log('Speaking failed: '+x.message)}}
 $('say').onclick=speak;
 
-$('mic').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});
- log('Mic in use: '+(s.getAudioTracks()[0].label||'unknown'));s.getTracks().forEach(t=>t.stop());
- const d=await navigator.mediaDevices.enumerateDevices();log('Mics on this phone: '+d.filter(x=>x.kind=='audioinput').map(x=>x.label||'unnamed').join(', '));
+async function showNow(){try{const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='audioinput'&&x.deviceId!='default');
+ const named=d.filter(x=>x.label);if(!named.length)return;
+ const hp=named.find(x=>!/iphone/i.test(x.label));const forced=hold&&hold.getAudioTracks()[0].readyState=='live';
+ const mic=forced?'iPhone Microphone (forced by you)':hp?hp.label+' (headphones mic)':'iPhone Microphone';
+ const out=hp?hp.label+' (headphones)':'iPhone speaker';
+ if($('nowMic').textContent!=mic){$('nowMic').textContent=mic;log('Now using mic: '+mic)}
+ if($('nowOut').textContent!=out){$('nowOut').textContent=out;log('Sound now plays on: '+out)}
+ $('usePhone').textContent=forced?'Stop forcing the iPhone mic':'Use the iPhone mic';$('usePhone').hidden=!hp&&!forced;
+}catch(x){}}
+if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',showNow);setInterval(showNow,3000);showNow()}
+$('mic').onclick=async()=>{if(hold){log('Not checking: it would undo the forced iPhone mic');showNow();return}try{const s=await navigator.mediaDevices.getUserMedia({audio:true});
+ s.getTracks().forEach(t=>t.stop());showNow();
  }catch(x){log('Mic check failed: '+x.name)}};
 
-let hold=null;
-$('usePhone').onclick=async()=>{try{const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='audioinput');
+$('usePhone').onclick=async()=>{if(hold){hold.getTracks().forEach(t=>t.stop());hold=null;log('Stopped forcing the iPhone mic');showNow();return}try{const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='audioinput');
  const ph=d.find(x=>/iphone/i.test(x.label));if(!ph){log('No iPhone mic found in the list');return}
  if(hold)hold.getTracks().forEach(t=>t.stop());
  hold=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:ph.deviceId}}});
- log('Holding the iPhone mic open: '+hold.getAudioTracks()[0].label+'. Now press Start listening and check if a podcast across the room is heard.');
+ log('Forcing the iPhone mic. Now press Start listening.');showNow();
  }catch(x){log('Could not pick the iPhone mic: '+x.name)}};
-$('copy').onclick=()=>{stats();navigator.clipboard.writeText($('stats').textContent+'\n\n'+$('log').textContent).then(()=>{$('copy').textContent='Copied, paste it to Claude'},()=>{$('copy').textContent='Copy failed, take a screenshot'})};
+$('copy').onclick=()=>{stats();navigator.clipboard.writeText('Mic: '+$('nowMic').textContent+' | Sound: '+$('nowOut').textContent+'\n'+$('stats').textContent+'\n\n'+$('log').textContent).then(()=>{$('copy').textContent='Copied, paste it to Claude'},()=>{$('copy').textContent='Copy failed, take a screenshot'})};
 }
 </script>
 </body>
