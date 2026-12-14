@@ -168,7 +168,7 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <div class="rate" id="rate" hidden><button id="up" aria-pressed="false">👍 Good cue</button><button id="down" aria-pressed="false">👎 Not helpful</button></div>
 <p class="q" id="moodRow" hidden>Mood right now: <span id="mood"></span></p>
 <div id="live"></div>
-<div class="acts"><button id="cueNow" class="big">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="learn">Learn my voice</button><button id="darkBtn">Dark screen</button><button id="copyLog">Copy log</button><button id="stop" class="end">Stop and recap</button></div>
+<div class="acts"><button id="cueNow" class="big">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="wasMe">That was me</button><button id="learn">Learn my voice</button><button id="darkBtn">Dark screen</button><button id="copyLog">Copy log</button><button id="stop" class="end">Stop and recap</button></div>
 <div id="lines"></div>
 </section>
 
@@ -362,6 +362,7 @@ setInterval(()=>{if(on&&rec&&!speaking&&Date.now()-lastEvt>30000){lastEvt=Date.n
 async function keepAwake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(on&&document.visibilityState=='visible')keepAwake()});
 const words=t=>t.toLowerCase().replace(/[^a-z0-9' ]/g,' ').split(/\s+/).filter(Boolean);
+const overlap=(a,b)=>{const x=words(a),y=new Set(words(b));return x.length?x.filter(w=>y.has(w)).length/x.length:0};
 function isEcho(t){if(!spokeText||!(speaking||Date.now()-spokeEnd<2500))return false;const a=words(t),b=new Set(words(spokeText));if(!a.length)return false;return a.filter(w=>b.has(w)).length/a.length>=0.6}
 const isQ=t=>/\?\s*$|^(how|what|why|when|where|who|do|did|does|are|is|was|were|can|could|would|will|have|has|should)\b/i.test(t.trim());
 function afterPause(){if(!on)return;if(mode=='prac'){practiceTurn(false);return}const often=$('often').value;
@@ -400,34 +401,38 @@ const policeCue=()=>POLICE.find(p=>p[0].test(lastSaid()))[1];
 let labelFix=null;
 async function claudeCue(manual){const heard=lines.filter(l=>l.kind=='heard').slice(-12);const ask=heard.length>0;
  const numbered=heard.map((l,i)=>`${i+1}. ${l.who?'('+(l.who=='me'?'sounds like the user':'sounds like the other person')+') ':''}${l.t}`).join('\n');
- const t=await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped for help, so always give a line.':$('often').value=='turn'?'It is probably the user\'s turn to talk now. Give the line to say, 3 to 8 words. If the user was the last to talk and nobody is waiting on them, reply NONE.':'Give a line only if it would clearly help, otherwise NONE.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your line (or NONE), on the next line write MOOD: and one word for the mood right now. Then on another line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:'\n\nAfter your line (or NONE), on a second line write MOOD: and one word for the mood right now.'}`,ask?90:50,SYS);
+ const t=await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped for help, so always give a line.':$('often').value=='turn'?'It is probably the user\'s turn to talk now. Give the line to say. If the user was the last to talk and nobody is waiting on them, reply NONE.':'Give a line only if it would clearly help, otherwise NONE.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your line (or NONE), on the next line write MOOD: and one word for the mood right now. Then on another line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:'\n\nAfter your line (or NONE), on a second line write MOOD: and one word for the mood right now.'}`,ask?120:60,SYS);
  const m=t.match(/WHO:\s*([UT\s,]+)/i);if(m){const ls=m[1].replace(/[^UT]/gi,'').toUpperCase();heard.forEach((l,i)=>{const c=ls[i];if(c){l.who=c=='U'?'me':'them';l.guess=false;render(l)}})}
  const md=t.match(/MOOD:\s*([A-Za-z-]+)/i);if(md){$('mood').textContent=md[1].toLowerCase();$('moodRow').hidden=false}
  return t.split('\n').filter(x=>!/^(WHO|MOOD):/i.test(x.trim())).join('\n');}
 
 const SYS=`You whisper lines into the user's earbud during a live, in-person conversation. The user repeats your line out loud.
-Output ONLY the exact words the user should say, first person, as if the user is talking. 3 to 8 words. Nothing else.
+Output ONLY the exact words the user should say, first person, as if the user is talking. One complete, direct sentence of 4 to 14 words. No filler. Nothing else.
+Always write in English, even if the transcript has other languages or nonsense.
 Never describe the situation, never mention "the user", never say "you could", "try", "it seems", "say", "ask them". No quotes, no labels, no explanation.
 Good: What was the best part?
-Good: That sounds rough, Dad.
+Good: That sounds rough. What happened after that?
 Good: Can you do fourteen five?
 Good: Tell me more about that.
 Bad: It seems the user should speak next, say hello
 Bad: Ask him about his trip
 Bad: You could mention the price
+Bad: (copying words someone in the transcript just said)
 Rules:
 - Use details from the conversation so it sounds natural, not generic.
 - Reply exactly NONE when no line is needed: talk is flowing or the user is mid-thought.
 - Never suggest lying, deceiving, threatening or hiding facts.
 - In a police encounter only calm, polite, honest lines, like: I do not consent to searches.
-- Do not repeat a recent line.
+- Never repeat or reword a recent [cue given] line. Never copy words from the transcript as the line.
+- Rarely use the other person's name or Dad, Mom and so on. Do not start lines with it.
+- If the talk is silly or confusing, give a simple, friendly line that moves things forward.
 - If tension rises, give a calming line. If energy drops, give a line that opens a fresh topic.
 - Keep the user's goal in mind and steer toward it at a natural moment.
-The transcript comes from one microphone and may not say who spoke. Work it out from context. The user is the one pursuing the goal.`;
+The transcript comes from one microphone using speech-to-text. Speaker labels are guesses or missing, and when two people talk at once their words can be merged into one line. [+Ns] marks a pause of N seconds before a line, and a pause often means the speaker changed. Work out who said what from context. The user is the one pursuing the goal.`;
 const STYLES={calm:'calm and kind',confident:'confident and direct',warm:'warm and curious',funny:'light and playful, with gentle humor',tough:'a firm, patient negotiator who never caves early'};
 const context=()=>`Situation: ${SITS[sit][0]} (talking with ${SITS[sit][1]})\nCoaching style: ${STYLES[$('style').value]}${$('xmas').checked&&!isPolice()?'\nChristmas mode is ON: when it fits, add a light holiday touch, but every line must still sound like something a real person would say.':''}\nUser's goal and cheat sheet: ${$('goal').value.trim()||'(none)'}${$('people').value.trim()?`\nWhat the user already knows about ${SITS[sit][1]} (from past talks, use it to suggest personal follow-ups): ${$('people').value.trim()}`:''}${prefs()}`;
 const prefs=()=>{const L=likes();return (L.up.length?`\nCues the user found helpful before: ${L.up.join('; ')}`:'')+(L.down.length?`\nCues the user found unhelpful, avoid this kind: ${L.down.join('; ')}`:'')};
-const recent=n=>lines.slice(-n).map(l=>(l.kind=='heard'?(l.who?(l.who=='me'?'User':'Them')+(l.guess?' (guess)':'')+': ':''):{cue:'[cue given] ',them:'Them: ',me:'User: '}[l.kind])+l.t).join('\n');
+const recent=n=>{const L=lines.slice(-n);return L.map((l,i)=>(i&&l.at-L[i-1].at>2500?`[+${Math.round((l.at-L[i-1].at)/1000)}s] `:'')+(l.kind=='heard'?(l.who?(l.who=='me'?'User':'Them')+(l.guess?' (guess)':'')+': ':''):{cue:'[cue given] ',them:'Them: ',me:'User: '}[l.kind])+l.t).join('\n')};
 const clean=c=>{let t=(c.split('\n').map(x=>x.trim()).find(Boolean)||'');
  if(/^none\b/i.test(t))return 'NONE';
  t=t.replace(/^(cue|tip|line|reply|say|try saying|you could say|you can say|try)\s*[:\-]\s*/i,'');
@@ -435,12 +440,14 @@ const clean=c=>{let t=(c.split('\n').map(x=>x.trim()).find(Boolean)||'');
  t=t.replace(/^(it seems|it sounds like|the user|you should|you could|you might|maybe)\b[^,:]*[,:]\s*/i,'');
  t=t.replace(/^say\s+/i,'').replace(/^["'“]+|["'”]+$/g,'').trim();
  if(/\bthe user\b/i.test(t))return 'NONE';
- const first=t.match(/^.*?[.!?](\s|$)/);if(first&&first[0].split(/\s+/).length>=3)t=first[0].trim();
- const w=t.split(/\s+/);if(w.length>10)t=w.slice(0,10).join(' ');
+ if(t.split(/\s+/).length>15){const first=t.match(/^.*?[.!?](\s|$)/);if(first&&first[0].split(/\s+/).length>=3)t=first[0].trim()}
+ let w=t.split(/\s+/);if(w.length>15){const cut=w.slice(0,15).join(' ');const b=Math.max(cut.lastIndexOf(','),cut.lastIndexOf(';'),cut.lastIndexOf(' - '));if(b>15)t=cut.slice(0,b);else return 'NONE'}
  t=t.replace(/[.]$/,'');return t?t.charAt(0).toUpperCase()+t.slice(1):'';};
 async function askCue(manual){if(busy||!on)return;busy=true;const start=seq;state('thinking');
  try{const c=isPolice()?(await wait(300),policeCue()):clean($('demo').checked?await demoCue():await claudeCue(manual));
-  if(!c||/^none\b/i.test(c)){if(manual)note('No cue right now')}
+  const bad=c&&!isPolice()&&(lines.filter(l=>l.kind!='cue').slice(-6).some(l=>overlap(c,l.t)>=0.7)||lines.filter(l=>l.kind=='cue').slice(-4).some(l=>overlap(c,l.t)>=0.6));
+  if(bad)log('dropped a repeated or copied cue: '+c);
+  if(!c||bad||/^none\b/i.test(c)){if(manual)note('No new line right now, keep going')}
   else if(!manual&&seq-start>2)note('Skipped a late cue: '+c);
   else{showCue(c);say(c)}
  }catch(e){note(e.message);if(/key|credit/i.test(e.message))$('cue').textContent=e.message}
@@ -478,11 +485,12 @@ $('start').onclick=async()=>{
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){state('microphone blocked: allow it for this site in Safari');return}
  lines=[];seq=0;lastCue='';lastCueAt=0;spent=0;busy=false;startedAt=Date.now();$('cost').textContent='';$('lines').innerHTML='';$('live').textContent='';
  on=true;heardAt=Date.now();hinted=false;hearN=0;$('nowHear').textContent='nothing yet';$('demoTag').hidden=!$('demo').checked;$('setup').hidden=true;$('done').hidden=true;$('run').hidden=false;
- $('cueNow').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';$('rate').hidden=true;$('moodRow').hidden=true;savePeople($('people').value);
+ $('cueNow').hidden=mode=='prac';$('wasMe').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';$('rate').hidden=true;$('moodRow').hidden=true;savePeople($('people').value);
  const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label))){await forcePhone();state('switching to the iPhone mic');await wait(1200)}
  levels=[];uttDbs=[];inUtt=false;meterOn();$('learn').hidden=mode=='prac'||!an;
  showNow();keepAwake();if($('voiceOn').checked){loadVoice();if($('vkind').value=='piper')voiceCached().then(y=>{if(y){if(!pv)log('loading natural voice');loadPiper()}else note('Natural voice not downloaded yet, using the robot voice. To get it, tap Test the voice on the setup screen (on Wi-Fi).')})}listen();heardAt=Date.now();hinted=false;hearN=0;log('start: held mic='+(hold?hold.getAudioTracks()[0].label:'none')+' sound='+$('nowOut').textContent);
  if(mode=='prac')practiceTurn(true);};
+$('wasMe').onclick=()=>{const l=lines.filter(x=>x.kind=='heard').slice(-1)[0];if(!l)return;l.who=l.who=='me'&&!l.guess?'them':'me';l.guess=false;render(l);log('marked last line as '+l.who);$('wasMe').textContent=l.who=='me'?'Marked as you (tap to undo)':'That was me';setTimeout(()=>{$('wasMe').textContent='That was me'},2500)};
 $('copyLog').onclick=()=>copyLog($('copyLog'));$('copyLog2').onclick=()=>copyLog($('copyLog2'));
 $('cueNow').onclick=()=>askCue(true);
 $('repeat').onclick=()=>{if(lastCue)say($('cue').textContent)};
