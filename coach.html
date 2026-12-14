@@ -299,10 +299,10 @@ $('testVoice').onclick=async()=>{audio();store.set('coach_speed',$('speed').valu
 let hold=null;
 async function devices(){try{return (await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='audioinput'&&x.deviceId!='default')}catch(e){return[]}}
 async function showNow(){const d=await devices();if(!d.some(x=>x.label))return;const hp=d.find(x=>x.label&&!/iphone/i.test(x.label));
- const forced=hold&&hp&&hold.getAudioTracks()[0].readyState=='live'&&/iphone/i.test(hold.getAudioTracks()[0].label);
+ const forced=!!(hold&&hold.getAudioTracks()[0]&&hold.getAudioTracks()[0].readyState=='live');
  $('nowMic').textContent=forced?'iPhone Microphone (forced)':hp?hp.label+' (headphones mic)':'iPhone Microphone';
  $('nowOut').textContent=hp?hp.label+' (headphones)':'iPhone speaker';
- if(on&&hp&&!forced&&$('force').checked)forcePhone();}
+ if(on&&hp&&!forced&&$('force').checked){log('mic stream ended, forcing iPhone mic again');forcePhone()}}
 
 async function forcePhone(){const ph=(await devices()).find(x=>/iphone/i.test(x.label));if(!ph)return;
  try{if(hold)hold.getTracks().forEach(t=>t.stop());hold=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:ph.deviceId}}});log('forced iPhone mic');if(on)meterOn()}catch(e){note('Could not switch to the iPhone mic')}showNow();}
@@ -475,7 +475,7 @@ $('start').onclick=async()=>{
  $('cueNow').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';$('rate').hidden=true;$('moodRow').hidden=true;savePeople($('people').value);
  const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label)))await forcePhone();
  levels=[];uttDbs=[];inUtt=false;meterOn();$('learn').hidden=mode=='prac'||!an;
- showNow();keepAwake();if($('voiceOn').checked){loadVoice();if($('vkind').value=='piper')voiceCached().then(y=>{if(y)loadPiper();else note('Natural voice not downloaded yet, using the robot voice. To get it, tap Test the voice on the setup screen (on Wi-Fi).')})}listen();heardAt=Date.now();hinted=false;hearN=0;log('start: mic='+$('nowMic').textContent+' sound='+$('nowOut').textContent);
+ showNow();keepAwake();if($('voiceOn').checked){loadVoice();if($('vkind').value=='piper')voiceCached().then(y=>{if(y)loadPiper();else note('Natural voice not downloaded yet, using the robot voice. To get it, tap Test the voice on the setup screen (on Wi-Fi).')})}listen();heardAt=Date.now();hinted=false;hearN=0;log('start: held mic='+(hold?hold.getAudioTracks()[0].label:'none')+' sound='+$('nowOut').textContent);
  if(mode=='prac')practiceTurn(true);};
 $('copyLog').onclick=()=>copyLog($('copyLog'));$('copyLog2').onclick=()=>copyLog($('copyLog2'));
 $('cueNow').onclick=()=>askCue(true);
