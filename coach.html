@@ -68,6 +68,8 @@ body[data-s=thinking] .orb i{animation:spin 1s linear infinite;background:conic-
 .cue small{font-size:13px;font-weight:700;opacity:.85;letter-spacing:.02em}
 .cue b{font-size:clamp(30px,8.5vw,46px);line-height:1.08;font-weight:800;letter-spacing:-.01em}
 .cue.idle{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);box-shadow:none;color:var(--ink)}
+.rate{display:flex;gap:8px;margin:-4px 0 10px}.rate button{flex:1;margin:0}.rate button[aria-pressed=true]{background:var(--sky);color:#062}
+#mood{font-weight:700}
 .cue.pop{animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
 @keyframes pop{0%{transform:scale(.92);opacity:.4}100%{transform:scale(1);opacity:1}}
 #live{min-height:2.6em;color:var(--grey);font-style:italic;text-align:center}
@@ -127,6 +129,9 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 </div><div class="card"><h2>Your goal and cheat sheet</h2>
 <p class="q">Names, numbers, topics to bring up, things to avoid. Cues can use these.</p>
 <textarea id="goal"></textarea>
+<h2 style="margin-top:14px">What I know about <span id="pName"></span></h2>
+<p class="q">Saved on this phone. Claude adds new facts after each recap (with your key) so it remembers next time. Edit or clear it any time.</p>
+<textarea id="people" placeholder="Example: Retired, loves fishing, knee surgery in March"></textarea>
 
 </div><div class="card"><h2>Settings</h2>
 <label class="t"><input type="checkbox" id="xmas" checked> Christmas mode: festive, playful cues with a sleigh-bell chime</label>
@@ -136,6 +141,8 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <label class="t"><input type="checkbox" id="voiceOn" checked> Say cues out loud (otherwise a beep)</label>
 <select id="speed" aria-label="Voice speed"><option value="140">Voice speed: slow</option><option value="165" selected>Voice speed: normal</option><option value="195">Voice speed: fast</option></select>
 <button id="testVoice">Test the voice</button>
+<label class="t"><input type="checkbox" id="smart"> High stakes: use a smarter Claude (Sonnet, about 20 times the cost, still pennies a cue)</label>
+<button id="resetLikes">Forget which cues I liked</button>
 <label class="t"><input type="checkbox" id="whoOn" checked> Guess who is talking (by loudness, and Claude when your key is set)</label>
 <label class="t"><input type="checkbox" id="force" checked> Use the iPhone mic even with headphones (recommended)</label></div>
 <button class="go" id="start">Start coaching</button>
@@ -148,6 +155,8 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <section id="run" hidden>
 <div class="orb"><i></i><s></s><s></s></div><div class="orbLabel" id="orbLabel">Listening</div>
 <div class="cue idle"><small id="cueLabel">Cue</small><b id="cue">Listening</b></div>
+<div class="rate" id="rate" hidden><button id="up" aria-pressed="false">👍 Good cue</button><button id="down" aria-pressed="false">👎 Not helpful</button></div>
+<p class="q" id="moodRow" hidden>Mood right now: <span id="mood"></span></p>
 <div id="live"></div>
 <div class="acts"><button id="cueNow" class="big">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="learn">Learn my voice</button><button id="darkBtn">Dark screen</button><button id="stop" class="end">Stop and recap</button></div>
 <div id="lines"></div>
@@ -176,11 +185,17 @@ const SITS=[
 let sit=Math.min(+store.get('coach_sit',0)||0,SITS.length-1),mode=store.get('coach_mode','real');
 $('sits').innerHTML=SITS.map((s,i)=>`<button class="pick" data-i="${i}" aria-pressed="${i==sit}">${s[0]}</button>`).join('');
 $('goal').value=store.get('coach_goal',SITS[sit][2]);
+const ppl=()=>{try{return JSON.parse(store.get('coach_people','{}'))}catch(e){return{}}};
+const pKey=()=>SITS[sit][1];
+const showPeople=()=>{$('pName').textContent=pKey();$('people').value=ppl()[pKey()]||''};
+const savePeople=v=>{const p=ppl();p[pKey()]=v.slice(-1200);store.set('coach_people',JSON.stringify(p))};
+$('people').onchange=()=>savePeople($('people').value);showPeople();
+$('smart').checked=store.get('coach_smart','0')=='1';$('smart').onchange=()=>store.set('coach_smart',$('smart').checked?'1':'0');
 $('often').value=store.get('coach_often','60');$('style').value=store.get('coach_style','calm');$('xmas').checked=store.get('coach_xmas','1')=='1';$('speed').value=store.get('coach_speed','165');
 $('demo').checked=store.get('coach_demo','1')=='1'&&!store.get('coach_key','');
 $('sits').onclick=e=>{const b=e.target.closest('button');if(!b)return;const old=SITS[sit][2];sit=+b.dataset.i;store.set('coach_sit',sit);
  for(const x of $('sits').children)x.setAttribute('aria-pressed',x===b);
- if(!$('goal').value.trim()||$('goal').value==old)$('goal').value=SITS[sit][2];police();};
+ if(!$('goal').value.trim()||$('goal').value==old)$('goal').value=SITS[sit][2];police();showPeople();};
 const isPolice=()=>SITS[sit][0]=='Traffic stop';const police=()=>{$('policeNote').hidden=!isPolice()};police();
 const setMode=m=>{mode=m;store.set('coach_mode',m);$('mReal').setAttribute('aria-pressed',m=='real');$('mPrac').setAttribute('aria-pressed',m=='prac');
  $('modeHelp').textContent=m=='real'?'Listens to a real conversation and coaches you.':'Claude plays the other person out loud. Talk back to rehearse, and get a tip after each reply. Headphones work best.';};
@@ -200,13 +215,17 @@ $('testKey').onclick=async()=>{$('keyMsg').textContent='Testing';try{const t=awa
 
 // ---- Claude ----
 let spent=0;
-async function claude(text,max,system){
+async function claude(text,max,system,cheap){
  const key=store.get('coach_key','');if(!key)throw new Error('Add your Claude key first (Step 1), or tick Free test mode.');
+ const smart=$('smart').checked&&!cheap;
+ const body=smart?{model:'claude-sonnet-5-5',max_tokens:max,thinking:{type:'between_tools'},output_config:{effort:'low'}}:{model:'claude-haiku-5-5',max_tokens:max,thinking:{type:'disabled'}};
  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':key,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
-  body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:max,thinking:{type:'disabled'},...(system?{system}:{}),messages:[{role:'user',content:text}]})});
+  body:JSON.stringify({...body,...(system?{system}:{}),messages:[{role:'user',content:text}]})});
  const j=await r.json().catch(()=>({}));
+ if(smart&&!r.ok&&r.status!=401){note('Smarter Claude failed, using the regular one');return claude(text,max,system,true)}
  if(!r.ok){const m=(j.error&&j.error.message)||('Error '+r.status);throw new Error(r.status==401?'Claude did not accept the key. Check it in Step 1.':/credit/i.test(m)?'Out of Claude credit. Add credit in the Console.':m)}
- if(j.usage){spent+=j.usage.input_tokens*0.1e-6+j.usage.output_tokens*0.5e-6;$('cost').textContent='about $'+spent.toFixed(3)+' this session'}
+ if(j.stop_reason=='refusal'&&smart)return claude(text,max,system,true);
+ if(j.usage){spent+=smart?j.usage.input_tokens*2e-6+j.usage.output_tokens*10e-6:j.usage.input_tokens*0.1e-6+j.usage.output_tokens*0.5e-6;$('cost').textContent='about $'+spent.toFixed(3)+' this session'}
  return (j.content||[]).filter(b=>b.type=='text').map(b=>b.text).join('').trim();}
 
 // ---- sound ----
@@ -277,7 +296,11 @@ async function keepAwake(){try{lock=await navigator.wakeLock.request('screen')}c
 document.addEventListener('visibilitychange',()=>{if(on&&document.visibilityState=='visible')keepAwake()});
 function afterPause(){if(!on)return;if(mode=='prac'){practiceTurn(false);return}const gap=$('often').value=='freeze'?15:+$('often').value;if(Date.now()-lastCueAt<gap*1000)return;askCue(false)}
 const popCue=()=>{const el=document.querySelector('.cue');el.className='cue';void el.offsetWidth;el.className='cue pop'};
-const showCue=c=>{if($('xmas').checked&&!isPolice())chime();lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='CUE';popCue();addLine(c,'cue')};
+const likes=()=>{try{return JSON.parse(store.get('coach_likes','{"up":[],"down":[]}'))}catch(e){return{up:[],down:[]}}};
+const rateUI=()=>{$('rate').hidden=!lastCue||isPolice();$('up').setAttribute('aria-pressed','false');$('down').setAttribute('aria-pressed','false')};
+const rate=k=>{if(!lastCue)return;const L=likes(),o=k=='up'?'down':'up';L[o]=L[o].filter(x=>x!=lastCue);if(!L[k].includes(lastCue))L[k].push(lastCue);L[k]=L[k].slice(-8);store.set('coach_likes',JSON.stringify(L));$('up').setAttribute('aria-pressed',k=='up');$('down').setAttribute('aria-pressed',k=='down')};
+$('up').onclick=()=>rate('up');$('down').onclick=()=>rate('down');$('resetLikes').onclick=()=>{store.del('coach_likes');$('resetLikes').textContent='Done, forgotten'};
+const showCue=c=>{if($('xmas').checked&&!isPolice())chime();lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='CUE';popCue();addLine(c,'cue');rateUI()};
 
 // ---- free test mode ----
 const DEMO=[[/\$|\bprice|dollars|cost|pay\b/i,['Ask for their best price','Stay quiet and let them talk','Ask what is included']],
@@ -305,9 +328,10 @@ const policeCue=()=>POLICE.find(p=>p[0].test(lastSaid()))[1];
 let labelFix=null;
 async function claudeCue(manual){const heard=lines.filter(l=>l.kind=='heard').slice(-12);const ask=$('whoOn').checked&&heard.length>0;
  const numbered=heard.map((l,i)=>`${i+1}. ${l.who?'('+(l.who=='me'?'sounds like the user':'sounds like the other person')+') ':''}${l.t}`).join('\n');
- const t=await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped "Cue me now", so always give a cue.':'Give a cue only if it would clearly help.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your cue (or NONE), on a second line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:''}`,ask?80:40,SYS);
+ const t=await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped "Cue me now", so always give a cue.':'Give a cue only if it would clearly help.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your cue (or NONE), on the next line write MOOD: and one word for the mood right now. Then on another line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:'\n\nAfter your cue (or NONE), on a second line write MOOD: and one word for the mood right now.'}`,ask?90:50,SYS);
  const m=t.match(/WHO:\s*([UT\s,]+)/i);if(m){const ls=m[1].replace(/[^UT]/gi,'').toUpperCase();heard.forEach((l,i)=>{const c=ls[i];if(c){l.who=c=='U'?'me':'them';l.guess=false;render(l)}})}
- return t.split('\n').filter(x=>!/^WHO:/i.test(x.trim())).join('\n');}
+ const md=t.match(/MOOD:\s*([A-Za-z-]+)/i);if(md){$('mood').textContent=md[1].toLowerCase();$('moodRow').hidden=false}
+ return t.split('\n').filter(x=>!/^(WHO|MOOD):/i.test(x.trim())).join('\n');}
 
 const SYS=`You are a discreet conversation coach. Your cue is spoken into the user's earbud during a live, in-person conversation.
 Rules:
@@ -317,9 +341,12 @@ Rules:
 - Never suggest lying, deceiving, threatening or hiding facts.
 - In a police or legal encounter, only coach calm, polite, honest behavior and basic rights: keep hands visible, you may politely decline a search, you may ask if you are free to go.
 - Do not repeat a recent cue.
+- Read the mood (tense, bored, warm, upset, excited). If tension rises, cue to slow down or calm things. If energy drops, cue a fresh topic.
+- Keep the user's goal in mind across the whole conversation. If time is passing and the goal has not come up, find a natural moment to steer toward it.
 The transcript comes from one microphone and does not say who spoke. Work it out from context. The user is the one pursuing the goal.`;
 const STYLES={calm:'calm and kind',confident:'confident and direct',warm:'warm and curious',funny:'light and playful, with gentle humor',tough:'a firm, patient negotiator who never caves early'};
-const context=()=>`Situation: ${SITS[sit][0]} (talking with ${SITS[sit][1]})\nCoaching style: ${STYLES[$('style').value]}${$('xmas').checked&&!isPolice()?'\nChristmas mode is ON: give cues and replies a fun, festive holiday twist (cheer, cocoa, sleigh, elves, presents) while staying genuinely useful, short and honest.':''}\nUser's goal and cheat sheet: ${$('goal').value.trim()||'(none)'}`;
+const context=()=>`Situation: ${SITS[sit][0]} (talking with ${SITS[sit][1]})\nCoaching style: ${STYLES[$('style').value]}${$('xmas').checked&&!isPolice()?'\nChristmas mode is ON: give cues and replies a fun, festive holiday twist (cheer, cocoa, sleigh, elves, presents) while staying genuinely useful, short and honest.':''}\nUser's goal and cheat sheet: ${$('goal').value.trim()||'(none)'}${$('people').value.trim()?`\nWhat the user already knows about ${SITS[sit][1]} (from past talks, use it to suggest personal follow-ups): ${$('people').value.trim()}`:''}${prefs()}`;
+const prefs=()=>{const L=likes();return (L.up.length?`\nCues the user found helpful before: ${L.up.join('; ')}`:'')+(L.down.length?`\nCues the user found unhelpful, avoid this kind: ${L.down.join('; ')}`:'')};
 const recent=n=>lines.slice(-n).map(l=>(l.kind=='heard'?(l.who?(l.who=='me'?'User':'Them')+(l.guess?' (guess)':'')+': ':''):{cue:'[cue given] ',them:'Them: ',me:'User: '}[l.kind])+l.t).join('\n');
 const clean=c=>c.split('\n')[0].replace(/^(cue|tip):\s*/i,'').replace(/^["'“]|["'”.]$/g,'').trim();
 async function askCue(manual){if(busy||!on)return;busy=true;const start=seq;state('thinking');
@@ -361,7 +388,7 @@ $('start').onclick=async()=>{
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){state('microphone blocked: allow it for this site in Safari');return}
  lines=[];seq=0;lastCue='';lastCueAt=0;spent=0;busy=false;startedAt=Date.now();$('cost').textContent='';$('lines').innerHTML='';$('live').textContent='';
  on=true;$('demoTag').hidden=!$('demo').checked;$('setup').hidden=true;$('done').hidden=true;$('run').hidden=false;
- $('cueNow').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';
+ $('cueNow').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';$('rate').hidden=true;$('moodRow').hidden=true;savePeople($('people').value);
  const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label)))await forcePhone();
  if(!hold&&$('whoOn').checked){try{hold=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){}}
  levels=[];uttDbs=[];inUtt=false;meterOn();$('learn').hidden=mode=='prac'||!an;
@@ -379,7 +406,9 @@ function scorecard(mins){const said=lines.filter(l=>l.kind=='heard'||l.kind=='me
  const words=said.reduce((n,l)=>n+l.t.split(/\s+/).length,0);
  const wc=w=>said.filter(l=>(l.kind=='me'||l.who=='me')==(w=='me')&&(l.kind=='me'||l.kind=='them'||l.who)).reduce((n,l)=>n+l.t.split(/\s+/).length,0);const mine=wc('me'),theirs=lines.filter(l=>l.kind=='them'||l.who=='them').reduce((n,l)=>n+l.t.split(/\s+/).length,0);
  const bal=mine+theirs>20?` · you talked ${Math.round(mine*100/(mine+theirs))}%`:'';
- return `Scorecard: ${mins} min · ${words} words heard · ${qs} questions · ${lines.filter(l=>l.kind=='cue').length} cues · longest quiet stretch ${Math.round(gap/1000)} s${bal}`;}
+ const myQs=said.filter(l=>(l.kind=='me'||l.who=='me')&&/\?|^(how|what|why|when|where|who|do|did|are|is|can|could|would)\b/i.test(l.t)).length;
+ const L=likes();const liked=lines.filter(l=>l.kind=='cue'&&L.up.includes(l.t)).length;
+ return `Scorecard: ${mins} min · ${words} words heard · ${qs} questions · ${lines.filter(l=>l.kind=='cue').length} cues${liked?` (${liked} rated good)`:''} · longest quiet stretch ${Math.round(gap/1000)} s${bal}${mine?` · questions you asked ${myQs}`:''}`;}
 $('stop').onclick=async()=>{stopAll();$('run').hidden=true;$('done').hidden=false;
  const said=lines.filter(l=>l.kind=='heard'||l.kind=='me');const mins=Math.max(1,Math.round((Date.now()-startedAt)/60000));
  if(said.length<2){$('recap').textContent='Not enough was heard to write a recap.';return}
@@ -387,13 +416,19 @@ $('stop').onclick=async()=>{stopAll();$('run').hidden=true;$('done').hidden=fals
  if($('demo').checked||isPolice()&&mode=='real'&&!keyOk()){const t=sc+'\n\nTest mode: with your Claude key, a written recap of the conversation appears here.';$('recap').textContent=t;saveHist(t);return}
  $('recap').textContent='Writing your recap';
  try{const t=await claude(`Write a short recap for the user of this ${mode=='prac'?'practice ':''}conversation (${mins} minutes). ${context()}
-Transcript (unlabeled lines are from one mic, speakers not marked; [cue given] lines were private tips to the user):
+Transcript (User/Them labels may be guesses, unlabeled lines are from one mic; [cue given] lines were private tips to the user):
 ${recent(150)}
 
 Plain text, no markdown, under 130 words:
 What happened: two sentences.
 What went well: one or two points.
-Try next time: two honest, specific suggestions.`,350);const full=sc+'\n\n'+t;$('recap').textContent=full;saveHist(full)}catch(e){$('recap').textContent=e.message}};
+Goal: say if the goal was reached, partly reached, or not, in one line.
+Habits: name specific things you can see, like interrupting, long stretches of one person talking, few questions, or changing the subject. Quote a few words when it helps.
+Try next time: two honest, specific suggestions.
+${mode=='prac'?'':`Then, on a last line, write FACTS: followed by up to 3 short new facts the user learned about ${SITS[sit][1]} that are worth remembering next time (things they said about their life, plans, likes or worries), separated by semicolons. Skip facts already known. Write FACTS: none if there are none.`}`,450);
+  const fm=t.match(/FACTS:\s*(.*)$/im);const body=t.replace(/^\s*FACTS:.*$/im,'').trim();
+  let mem='';if(fm&&!/^none/i.test(fm[1].trim())){const add=fm[1].split(';').map(x=>x.trim()).filter(Boolean);const cur=$('people').value.trim();$('people').value=(cur?cur+'\n':'')+add.join('\n');savePeople($('people').value);mem='\n\nRemembered about '+SITS[sit][1]+': '+add.join('; ')}
+  const full=sc+'\n\n'+body+mem;$('recap').textContent=full;saveHist(full)}catch(e){$('recap').textContent=e.message}};
 $('copy').onclick=()=>navigator.clipboard.writeText($('recap').textContent).then(()=>$('copy').textContent='Copied',()=>$('copy').textContent='Copy failed');
 $('again').onclick=()=>{$('done').hidden=true;$('setup').hidden=false;$('copy').textContent='Copy recap';state('ready')};
 }
