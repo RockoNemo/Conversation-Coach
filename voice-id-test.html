@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice ID test</title>
+<style>
+:root{--bg:#06180f;--card:#0d2a1b;--card2:#123622;--ink:#fff8ec;--grey:#b9cdb8;--line:#235c38;--hot:#d7263d;--hot2:#f2b134;--mint:#7ee0a1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:18px 16px 60px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:14px;color:var(--grey);margin:0 0 8px}
+.q{color:var(--grey);font-size:14px;margin:6px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px;margin:12px 0}
+button{font:inherit;color:inherit;min-height:48px;padding:0 18px;border:1px solid var(--line);background:var(--card2);border-radius:999px;font-weight:650;margin:4px 6px 4px 0}
+button.go{width:100%;min-height:60px;font-size:20px;border:0;color:#fff;background:linear-gradient(135deg,var(--hot),var(--hot2))}
+button:disabled{opacity:.5}
+.bar{height:14px;border-radius:7px;background:#08200f;border:1px solid var(--line);overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--mint),var(--hot2));transition:width .1s}
+#lines div{padding:10px 12px;border-radius:16px;margin:6px 0;background:var(--card2);max-width:92%}
+#lines .you{margin-left:auto;background:#1d5a35}
+#lines b{font-size:12px;margin-right:6px;opacity:.85}
+#lines small{display:block;font-size:12px;color:var(--grey)}
+#live{min-height:24px;color:var(--grey);font-style:italic}
+pre{white-space:pre-wrap;font-size:12px;color:var(--grey);max-height:220px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Voice ID test</h1>
+<p class="q">Tests whether your iPhone can tell your voice from someone else's, for free, right on the phone. Nothing is sent anywhere. Separate from the coach app, so the app stays as it is.</p>
+
+<div class="card"><h2>Step 1: Get the voice ID engine (once, about 45 MB, use Wi-Fi)</h2>
+<button id="load">Download voice ID</button><p class="q" id="loadMsg"></p></div>
+
+<div class="card"><h2>Step 2: Start listening</h2>
+<p class="q">Headphones in, phone face up on the table between you, like at dinner.</p>
+<button class="go" id="start">Start listening</button>
+<p class="q">Mic: <b id="mic">not started</b> · Hearing: <b id="hear">not started</b></p>
+<div class="bar"><i id="lvl"></i></div></div>
+
+<div class="card"><h2>Step 3: Teach it the voices (8 seconds each)</h2>
+<p class="q">After Start, tap a button and have that person talk normally, alone, until it says done.</p>
+<button id="me" disabled>Learn my voice</button><button id="them" disabled>Learn their voice (optional)</button>
+<p class="q" id="learnMsg"></p></div>
+
+<div class="card"><h2>Step 4: Just talk</h2>
+<p class="q">Each line gets a You or Them label and a score. Talk over each other on purpose too, to see what happens. Tap a label if it is wrong, so the log shows how often it was right.</p>
+<div id="live"></div><div id="lines"></div>
+<button id="stop">Stop</button><button id="copy">Copy results</button>
+<pre id="log"></pre></div>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id);
+const TJ='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+const MODEL='onnx-community/wespeaker-voxceleb-resnet34-LM';
+const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+let T0=Date.now();const LOG=[];
+const log=m=>{const s=((Date.now()-T0)/1000).toFixed(1).padStart(6)+'s '+m;LOG.push(s);$('log').textContent=LOG.slice(-60).join('\n')};
+log('Device: '+navigator.userAgent);
+
+// ---------- model ----------
+let model=null,proc=null,loading=null;
+async function loadModel(){if(loading)return loading;loading=(async()=>{
+ $('loadMsg').textContent='Loading the engine';const t=performance.now();
+ const tf=await import(TJ);tf.env.allowLocalModels=false;
+ try{tf.env.backends.onnx.wasm.numThreads=1}catch(e){}
+ const prog=p=>{if(p.status=='progress'&&p.total)$('loadMsg').textContent='Downloading '+(p.file||'')+': '+Math.round(p.loaded*100/p.total)+'%'};
+ proc=await tf.AutoProcessor.from_pretrained(MODEL,{progress_callback:prog});
+ model=await tf.AutoModel.from_pretrained(MODEL,{device:'wasm',dtype:'fp32',progress_callback:prog});
+ log('voice ID ready in '+Math.round(performance.now()-t)+' ms');$('loadMsg').textContent='Voice ID ready. Saved on this phone for next time.';return true})()
+ .catch(e=>{log('voice ID failed to load: '+e.message);$('loadMsg').textContent='Could not load voice ID: '+e.message+'. Tap Copy results and send it to Claude.';loading=null;return false});return loading}
+$('load').onclick=loadModel;
+
+async function embed(pcm16k){const t=performance.now();const inputs=await proc(pcm16k);const out=await model(inputs);
+ const v=(out.embeddings||Object.values(out)[0]).data;let n=0;for(const x of v)n+=x*x;n=Math.sqrt(n)||1;const e=Float32Array.from(v,x=>x/n);
+ return {e,ms:Math.round(performance.now()-t)}}
+const cos=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s};
+
+// ---------- audio capture (ring buffer of the held iPhone mic) ----------
+let ctx=null,hold=null,node=null,an=null,ring=null,ringPos=0,ringFull=false,RATE=48000;
+const SECS=40;
+function capture(){ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();RATE=ctx.sampleRate;
+ ring=new Float32Array(RATE*SECS);ringPos=0;ringFull=false;
+ const src=ctx.createMediaStreamSource(hold);an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);
+ node=ctx.createScriptProcessor(4096,1,1);const mute=ctx.createGain();mute.gain.value=0;
+ node.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0);for(let i=0;i<d.length;i++){ring[ringPos++]=d[i];if(ringPos>=ring.length){ringPos=0;ringFull=true}}};
+ src.connect(node);node.connect(mute);mute.connect(ctx.destination);log('audio capture on at '+RATE+' Hz')}
+const nowSample=()=>ringPos+(ringFull?ring.length:0);
+let capT0=0;// ms when capture began, maps time to samples
+function clip(fromMs,toMs){// returns 16 kHz Float32Array for the time span
+ const total=ringFull?ring.length:ringPos;const endAgo=Math.max(0,(Date.now()-toMs)/1000),len=Math.max(0,(toMs-fromMs)/1000);
+ let n=Math.min(Math.floor(len*RATE),total-Math.floor(endAgo*RATE));if(n<RATE*0.6)return null;
+ const end=(ringPos-Math.floor(endAgo*RATE)+ring.length)%ring.length;const out=new Float32Array(Math.floor(n*16000/RATE));
+ for(let i=0;i<out.length;i++){const k=(end-n+Math.floor(i*RATE/16000)+ring.length*2)%ring.length;out[i]=ring[k]}return out}
+setInterval(()=>{if(!an)return;const b=new Float32Array(1024);an.getFloatTimeDomainData(b);let q=0;for(const v of b)q+=v*v;const db=10*Math.log10(q/1024+1e-10);$('lvl').style.width=Math.max(0,Math.min(100,(db+70)*1.6))+'%'},100);
+
+// ---------- start: force iPhone mic once, then listen (same order as the working app) ----------
+let rec=null,on=false,uttStart=0,heardAt=0,snaps=[];
+const devices=async()=>{try{return (await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='audioinput'&&x.deviceId!='default')}catch(e){return[]}};
+$('start').onclick=async()=>{if(on)return;if(!R){log('No speech recognition here. Use Safari.');return}
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){log('mic blocked: '+e.name);return}
+ const d=await devices();const ph=d.find(x=>/iphone/i.test(x.label));
+ try{hold=await navigator.mediaDevices.getUserMedia({audio:ph?{deviceId:{exact:ph.deviceId}}:true})}catch(e){log('could not open mic: '+e.name);return}
+ $('mic').textContent=hold.getAudioTracks()[0].label;log('held mic: '+hold.getAudioTracks()[0].label);
+ await new Promise(r=>setTimeout(r,1200));
+ capture();on=true;listen();$('me').disabled=false;$('them').disabled=false;$('start').textContent='Listening';
+ if(!model)loadModel();};
+function listen(){rec=new R();rec.continuous=true;rec.interimResults=true;rec.lang='en-US';
+ rec.onstart=()=>log('listening started');
+ rec.onresult=e=>{heardAt=Date.now();let live='';
+  for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
+   if(r.isFinal){const t=r[0].transcript.trim();if(t)gotLine(t,uttStart||Date.now()-1500,Date.now(),snaps);uttStart=0;snaps=[]}else{live+=r[0].transcript;if(!uttStart)uttStart=Date.now()}}
+  if(live)snaps.push({t:Date.now(),n:live.trim().split(/\s+/).length});
+  $('live').textContent=live;};
+ rec.onerror=e=>log('listening error '+e.error);
+ rec.onend=()=>{if(on)setTimeout(()=>{if(on)try{listen()}catch(x){}},250)};
+ rec.start()}
+setInterval(()=>{if(on)$('hear').textContent=heardAt?Math.round((Date.now()-heardAt)/1000)+'s ago':'nothing yet'},1000);
+
+// ---------- enroll ----------
+let meE=null,themE=null;
+async function learn(who){const b=$(who);if(!on)return;if(!model){$('learnMsg').textContent='Waiting for voice ID to finish loading';if(!await loadModel())return}
+ b.disabled=true;const t0=Date.now();for(let i=8;i>0;i--){b.textContent='Talk now: '+i;await new Promise(r=>setTimeout(r,1000))}
+ const pcm=clip(t0,Date.now());b.textContent=who=='me'?'Learn my voice':'Learn their voice (optional)';b.disabled=false;
+ if(!pcm){$('learnMsg').textContent='Did not get enough audio. Try again.';return}
+ let peak=0;for(const v of pcm)peak=Math.max(peak,Math.abs(v));if(peak<0.01){$('learnMsg').textContent='It was too quiet. Try again closer.';log('enroll '+who+' too quiet, peak '+peak.toFixed(4));return}
+ const {e,ms}=await embed(pcm);if(who=='me')meE=e;else themE=e;
+ log('learned '+who+' voice ('+(pcm.length/16000).toFixed(1)+' s audio, '+ms+' ms)'+(meE&&themE?', you vs them similarity '+cos(meE,themE).toFixed(2):''));
+ $('learnMsg').textContent=(who=='me'?'Got your voice.':'Got their voice.')+(meE&&themE?' Both learned.':who=='me'?' Their voice is optional but makes it more accurate.':'');}
+$('me').onclick=()=>learn('me');$('them').onclick=()=>learn('them');
+
+// ---------- label each line ----------
+let n=0,wrong=0,queue=Promise.resolve();
+const LAG=700,WIN=1.5;// ms speech-to-text lag; window seconds
+function wordsAt(snaps,t,total){// how many words had been recognized by time t
+ let k=0;for(const s of snaps){if(s.t<=t)k=s.n;else break}return Math.min(k,total)}
+function bubble(text,who,info,id){const el=document.createElement('div');el.className=who=='you'?'you':'';
+ const b=document.createElement('b');b.textContent=who=='you'?'You':who=='them'?'Them':'?';el.append(b,text);const sm=document.createElement('small');sm.textContent=info;el.append(sm);
+ b.onclick=()=>{wrong++;b.textContent+=' (wrong)';log(`#${id} "${text.slice(0,30)}" marked WRONG`)};return el}
+function gotLine(text,from,to,snaps){const holder=document.createElement('div');holder.style.background='none';holder.style.padding='0';holder.style.maxWidth='100%';
+ holder.textContent='… '+text;$('lines').prepend(holder);snaps=snaps.slice();
+ queue=queue.then(async()=>{if(!model||!meE){holder.textContent=text+' (learn your voice first)';return}
+  const id=++n,start=from-800,end=to+300,t0=performance.now();
+  const dur=(end-start)/1000,hop=Math.max(WIN,dur/16),wins=[];
+  for(let a=0;a+0.6<=dur;a+=hop){const b=Math.min(dur,a+WIN);const pcm=clip(start+a*1000,start+b*1000);if(!pcm)continue;
+   let q=0;for(const v of pcm)q+=v*v;const rms=Math.sqrt(q/pcm.length);if(rms<0.002){wins.push({a,b,who:null});continue}
+   const {e}=await embed(pcm);const sMe=cos(e,meE),sThem=themE?cos(e,themE):null;
+   wins.push({a,b,who:themE?(sMe>sThem?'you':'them'):(sMe>0.45?'you':'them'),sMe,sThem})}
+  // fill quiet windows from neighbours, then smooth single-window flips
+  for(let k=0;k<wins.length;k++)if(!wins[k].who)wins[k].who=(wins[k-1]||wins[k+1]||{}).who||null;
+  for(let k=1;k<wins.length-1;k++)if(wins[k].who!=wins[k-1].who&&wins[k-1].who==wins[k+1].who)wins[k].who=wins[k-1].who;
+  const words=text.split(/\s+/),segs=[];
+  for(const w of wins){if(!w.who)continue;const wEnd=wordsAt(snaps,start+w.b*1000+LAG,words.length);const last=segs[segs.length-1];
+   if(last&&last.who==w.who)last.to=wEnd;else segs.push({who:w.who,from:last?last.to:0,to:wEnd})}
+  if(!segs.length)segs.push({who:null,from:0,to:words.length});
+  segs[segs.length-1].to=words.length;
+  const ms=Math.round(performance.now()-t0);holder.remove();
+  const parts=segs.filter(sg=>sg.to>sg.from);if(!parts.length)parts.push({who:segs[0].who,from:0,to:words.length});
+  const info=`${wins.length} voice checks · ${dur.toFixed(1)} s · ${ms} ms`;
+  for(const sg of parts)$('lines').prepend(bubble(words.slice(sg.from,sg.to).join(' '),sg.who,info,id));
+  log(`#${id} ${parts.map(sg=>(sg.who=='you'?'YOU':'THEM')+':"'+words.slice(sg.from,sg.to).join(' ').slice(0,30)+'"').join(' | ')}  [${wins.map(w=>w.who=='you'?'Y':w.who=='them'?'T':'.').join('')}] ${dur.toFixed(1)}s ${ms}ms`);
+ }).catch(err=>{holder.textContent=text+' (error: '+err.message+')';log('label error '+err.message)})}
+
+$('stop').onclick=()=>{on=false;try{rec&&rec.abort()}catch(e){}if(hold)hold.getTracks().forEach(t=>t.stop());hold=null;an=null;$('start').textContent='Start listening';log(`stopped. ${n} lines labeled, ${wrong} marked wrong`)};
+$('copy').onclick=()=>navigator.clipboard.writeText('Voice ID test\n'+LOG.join('\n')).then(()=>$('copy').textContent='Copied, paste it to Claude',()=>$('copy').textContent='Copy failed');
+window.__vt={wordsAt,freeze:()=>{node.onaudioprocess=null;ringFull=true;return {pos:ringPos,rate:RATE}},clip,gotLine,get ring(){return ring},setModel:(m,p)=>{model=m;proc=p},setMe:e=>meE=e};
+</script>
+</body>
+</html>
