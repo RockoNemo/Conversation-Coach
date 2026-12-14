@@ -167,6 +167,7 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <div class="cue idle"><small id="cueLabel">Cue</small><b id="cue">Listening</b></div>
 <div class="rate" id="rate" hidden><button id="up" aria-pressed="false">👍 Good cue</button><button id="down" aria-pressed="false">👎 Not helpful</button></div>
 <p class="q" id="moodRow" hidden>Mood right now: <span id="mood"></span></p>
+<details id="notesBox" hidden><summary>What Claude understands so far</summary><div class="q" id="notes" style="white-space:pre-wrap"></div></details>
 <div id="live"></div>
 <div class="acts"><button id="cueNow" class="big">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="wasMe">That was me</button><button id="learn">Learn my voice</button><button id="darkBtn">Dark screen</button><button id="copyLog">Copy log</button><button id="stop" class="end">Stop and recap</button></div>
 <div id="lines"></div>
@@ -351,7 +352,7 @@ function listen(){rec=new R();rec.continuous=true;rec.interimResults=true;rec.la
  rec.onresult=e=>{lastEvt=Date.now();heardAt=Date.now();hearN++;if(hearN<4||hearN%20==0)log('heard words (#'+hearN+')');if(speaking&&mode=='prac')return;let live='';
   for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
    if(r.isFinal){const t=r[0].transcript.trim();if(t&&isEcho(t)){continue}if(t){const lv=uttLevel();if(calib&&mode!='prac'&&lv!=null){myDb=lv;store.set('coach_mydb',String(lv));calib=false;note('Got it. I learned your voice level.');$('learn').textContent='Learn my voice'}
-    const g=mode=='prac'?null:guessWho(lv);addLine(t,mode=='prac'?'me':'heard',g,!!g);clearTimeout(timer);const often=$('often').value;timer=setTimeout(afterPause,mode=='prac'?1500:often=='freeze'?6000:often=='turn'?(isQ(t)&&g!='me'?900:2500):1200)}}else live+=r[0].transcript}
+    const g=mode=='prac'?null:guessWho(lv);addLine(t,mode=='prac'?'me':'heard',g,!!g);maybeUnderstand();clearTimeout(timer);const often=$('often').value;timer=setTimeout(afterPause,mode=='prac'?1500:often=='freeze'?6000:often=='turn'?(isQ(t)&&g!='me'?900:2500):1200)}}else live+=r[0].transcript}
   seq++;$('live').textContent=live;inUtt=!!live;if(live)clearTimeout(timer);};
  rec.onerror=e=>{log('listening error '+e.error);if(e.error=='not-allowed'||e.error=='service-not-allowed'){note('Microphone or Siri dictation blocked. Allow the mic for this site in Safari, and turn on Dictation in iPhone Settings, General, Keyboard.');stopAll()}else if(!/no-speech|aborted/.test(e.error))note('Listening error: '+e.error+'. Restarting.')};
  rec.onend=()=>{log('listening ended'+(on?', restarting':''));if(on)setTimeout(()=>{if(on)try{listen()}catch(x){}},250)};
@@ -399,9 +400,17 @@ const policeCue=()=>POLICE.find(p=>p[0].test(lastSaid()))[1];
 
 // ---- cues ----
 let labelFix=null;
+// ---- understand first: running notes ----
+let notes='',notesAt=0,notesBusy=false;
+function maybeUnderstand(){if($('demo').checked||isPolice()||!keyOk()||notesBusy)return;const said=lines.filter(l=>l.kind=='heard'||l.kind=='me'||l.kind=='them');
+ if(said.length-notesAt<4)return;notesBusy=true;const upto=said.length;
+ claude(`${context()}\n\nYour notes so far:\n${notes||'(none yet)'}\n\nTranscript, oldest first (speech-to-text from one phone mic: expect misheard words, missing punctuation, merged speakers; [+Ns] is a pause):\n${recent(30)}\n\nUpdate your notes about this live conversation. Fix obvious mishearings using context. Plain text, under 110 words, exactly these lines:\nTopic: what they are talking about now\nThem: what the other person is feeling, wants or keeps coming back to\nWaiting on user: a question or point the user has not answered yet, or none\nMood: one or two words\nRemember: names, numbers, plans or details worth using later\nMisheard: likely fixes like "bank count" = "bank account", or none`,220,'You are a careful listener who keeps short, accurate notes on a live conversation for a coach. Write in English. Never invent facts that were not said.')
+ .then(t=>{notes=t.trim();notesAt=upto;$('notes').textContent=notes;$('notesBox').hidden=false;log('notes updated');const md=notes.match(/^Mood:\s*(.+)$/im);if(md){$('mood').textContent=md[1].toLowerCase();$('moodRow').hidden=false}})
+ .catch(e=>log('notes failed: '+e.message)).finally(()=>{notesBusy=false})}
+
 async function claudeCue(manual){const heard=lines.filter(l=>l.kind=='heard').slice(-12);const ask=heard.length>0;
  const numbered=heard.map((l,i)=>`${i+1}. ${l.who?'('+(l.who=='me'?'sounds like the user':'sounds like the other person')+') ':''}${l.t}`).join('\n');
- const t=await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped for help, so always give a line.':$('often').value=='turn'?'It is probably the user\'s turn to talk now. Give the line to say. If the user was the last to talk and nobody is waiting on them, reply NONE.':'Give a line only if it would clearly help, otherwise NONE.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your line (or NONE), on the next line write MOOD: and one word for the mood right now. Then on another line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:'\n\nAfter your line (or NONE), on a second line write MOOD: and one word for the mood right now.'}`,ask?120:60,SYS);
+ const t=await claude(`${context()}${notes?`\n\nYour running notes on this conversation (use them to understand what is really going on):\n${notes}`:''}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped for help, so always give a line.':$('often').value=='turn'?'It is probably the user\'s turn to talk now. Give the line to say. If the user was the last to talk and nobody is waiting on them, reply NONE.':'Give a line only if it would clearly help, otherwise NONE.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your line (or NONE), on the next line write MOOD: and one word for the mood right now. Then on another line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:'\n\nAfter your line (or NONE), on a second line write MOOD: and one word for the mood right now.'}`,ask?120:60,SYS);
  const m=t.match(/WHO:\s*([UT\s,]+)/i);if(m){const ls=m[1].replace(/[^UT]/gi,'').toUpperCase();heard.forEach((l,i)=>{const c=ls[i];if(c){l.who=c=='U'?'me':'them';l.guess=false;render(l)}})}
  const md=t.match(/MOOD:\s*([A-Za-z-]+)/i);if(md){$('mood').textContent=md[1].toLowerCase();$('moodRow').hidden=false}
  return t.split('\n').filter(x=>!/^(WHO|MOOD):/i.test(x.trim())).join('\n');}
@@ -428,6 +437,8 @@ Rules:
 - If the talk is silly or confusing, give a simple, friendly line that moves things forward.
 - If tension rises, give a calming line. If energy drops, give a line that opens a fresh topic.
 - Keep the user's goal in mind and steer toward it at a natural moment.
+- If your notes say something is waiting on the user, the line should answer it.
+- Use your notes to understand what is really meant, not just the last line of the transcript.
 The transcript comes from one microphone using speech-to-text. Speaker labels are guesses or missing, and when two people talk at once their words can be merged into one line. [+Ns] marks a pause of N seconds before a line, and a pause often means the speaker changed. Work out who said what from context. The user is the one pursuing the goal.`;
 const STYLES={calm:'calm and kind',confident:'confident and direct',warm:'warm and curious',funny:'light and playful, with gentle humor',tough:'a firm, patient negotiator who never caves early'};
 const context=()=>`Situation: ${SITS[sit][0]} (talking with ${SITS[sit][1]})\nCoaching style: ${STYLES[$('style').value]}${$('xmas').checked&&!isPolice()?'\nChristmas mode is ON: when it fits, add a light holiday touch, but every line must still sound like something a real person would say.':''}\nUser's goal and cheat sheet: ${$('goal').value.trim()||'(none)'}${$('people').value.trim()?`\nWhat the user already knows about ${SITS[sit][1]} (from past talks, use it to suggest personal follow-ups): ${$('people').value.trim()}`:''}${prefs()}`;
@@ -483,7 +494,7 @@ $('start').onclick=async()=>{
  audio();beep();
  if(hold){hold.getTracks().forEach(t=>t.stop());hold=null}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){state('microphone blocked: allow it for this site in Safari');return}
- lines=[];seq=0;lastCue='';lastCueAt=0;spent=0;busy=false;startedAt=Date.now();$('cost').textContent='';$('lines').innerHTML='';$('live').textContent='';
+ notes='';notesAt=0;notesBusy=false;$('notes').textContent='';$('notesBox').hidden=true;lines=[];seq=0;lastCue='';lastCueAt=0;spent=0;busy=false;startedAt=Date.now();$('cost').textContent='';$('lines').innerHTML='';$('live').textContent='';
  on=true;heardAt=Date.now();hinted=false;hearN=0;$('nowHear').textContent='nothing yet';$('demoTag').hidden=!$('demo').checked;$('setup').hidden=true;$('done').hidden=true;$('run').hidden=false;
  $('cueNow').hidden=mode=='prac';$('wasMe').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';$('rate').hidden=true;$('moodRow').hidden=true;savePeople($('people').value);
  const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label))){await forcePhone();state('switching to the iPhone mic');await wait(1200)}
@@ -516,7 +527,7 @@ $('stop').onclick=async()=>{if(Date.now()-stopArm>3000){stopArm=Date.now();$('st
  const sc=scorecard(mins);
  if($('demo').checked||isPolice()&&mode=='real'&&!keyOk()){const t=sc+'\n\nTest mode: with your Claude key, a written recap of the conversation appears here.';$('recap').textContent=t;saveHist(t);return}
  $('recap').textContent='Writing your recap';
- try{const t=await claude(`Write a short recap for the user of this ${mode=='prac'?'practice ':''}conversation (${mins} minutes). ${context()}
+ try{const t=await claude(`Write a short recap for the user of this ${mode=='prac'?'practice ':''}conversation (${mins} minutes). ${context()}${notes?`\nYour notes from during the conversation:\n${notes}`:''}
 Transcript (User/Them labels may be guesses, unlabeled lines are from one mic; [cue given] lines were private tips to the user):
 ${recent(150)}
 
