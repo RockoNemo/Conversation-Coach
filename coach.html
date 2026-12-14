@@ -4,51 +4,90 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d1a">
 <title>Conversation coach</title>
 <style>
-:root{--bg:#fff;--ink:#111;--soft:#f2f2f2;--grey:#666;--red:#e4002b}
-@media(prefers-color-scheme:dark){:root{--bg:#0e0e0e;--ink:#f2f2f2;--soft:#1c1c1c;--grey:#a3a3a3}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:16px 16px 60px}
-h1{font-size:30px;line-height:1.05;margin:6px 0 2px;border-top:6px solid var(--ink);padding-top:12px}
-h2{font-size:16px;margin:20px 0 8px}
-p{margin:6px 0}.q{color:var(--grey);font-size:15px}
+:root{--bg:#0b0d1a;--card:#151935;--card2:#1d2246;--ink:#f4f5ff;--grey:#9aa0c8;--line:#2a3060;--hot:#ff4f5e;--hot2:#ff8a3d;--mint:#2de0b0;--sky:#4fa8ff;--red:#ff4f5e;--soft:#1d2246}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:17px/1.45 -apple-system,"SF Pro Rounded",system-ui,sans-serif;min-height:100vh;
+ background:radial-gradient(120% 60% at 0% 0%,#2a1848 0%,transparent 55%),radial-gradient(90% 50% at 100% 10%,#3b1630 0%,transparent 55%),var(--bg)}
+main{max-width:620px;margin:0 auto;padding:18px 16px 70px}
+header.top{display:flex;align-items:center;gap:14px;margin:6px 0 14px}
+.logo{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--hot),var(--hot2));display:flex;align-items:center;justify-content:center;gap:3px;box-shadow:0 8px 24px rgba(255,79,94,.4)}
+.logo i{display:block;width:5px;border-radius:3px;background:#fff}
+.logo i:nth-child(1){height:14px}.logo i:nth-child(2){height:26px}.logo i:nth-child(3){height:20px}.logo i:nth-child(4){height:10px}
+h1{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1}
+.sub{color:var(--grey);font-size:15px;margin:4px 0 0}
+h2{font-size:13px;font-weight:700;color:var(--grey);text-transform:none;margin:0 0 10px;letter-spacing:.01em}
+p{margin:6px 0}.q{color:var(--grey);font-size:14px}
+a{color:var(--sky)}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:22px;padding:16px;margin:12px 0}
 button,select,textarea,input{font:inherit;color:inherit}
-button{min-height:48px;padding:0 16px;border:2px solid var(--ink);background:none;border-radius:8px;font-weight:600;margin:4px 6px 4px 0}
-button.go{background:var(--red);border-color:var(--red);color:#fff;width:100%;font-size:20px;min-height:60px}
-button.pick[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}.two button{margin:0}
-textarea,input,select{width:100%;padding:10px;border:1px solid var(--grey);border-radius:8px;background:var(--bg);font-size:16px}
-select{margin:4px 0}
-textarea{min-height:90px}
-.box{border:2px solid var(--red);border-radius:8px;padding:10px 12px;margin:12px 0;font-size:16px}
-.cue{background:var(--red);color:#fff;border-radius:8px;padding:20px;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;margin:12px 0}
-.cue b{font-size:clamp(28px,8vw,44px);line-height:1.1}
-.cue.idle{background:var(--soft);color:var(--ink)}
-#live{min-height:2.6em;color:var(--grey);font-style:italic}
-#lines{font-size:15px;max-height:35vh;overflow:auto;border-top:1px solid var(--grey);margin-top:8px}
-#lines div{padding:5px 0;border-bottom:1px solid var(--soft)}
-#lines .c{color:var(--red);font-weight:600}
-#lines .them{font-weight:600}
-details{background:var(--soft);border-radius:8px;padding:10px 12px;margin:10px 0}
-summary{font-weight:600;min-height:32px;cursor:pointer}
-ol{padding-left:22px;margin:6px 0}
-label.t{display:flex;gap:10px;align-items:center;min-height:44px}
-label.t input{width:22px;height:22px;flex:none}
-.recap{white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:14px}
-#hist .recap{background:var(--bg);margin:6px 0 12px;font-size:15px}
-#dark{position:fixed;inset:0;background:#000;color:#333;display:flex;align-items:flex-end;justify-content:center;padding:40px;font-size:15px;z-index:9}
+button{min-height:48px;padding:0 18px;border:1px solid var(--line);background:var(--card2);border-radius:999px;font-weight:650;margin:4px 6px 4px 0;transition:transform .12s,background .2s}
+button:active{transform:scale(.96)}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+button.pick[aria-pressed=true]{background:linear-gradient(135deg,var(--hot),var(--hot2));border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(255,79,94,.35)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two button{margin:0}
+#sits{display:flex;flex-wrap:wrap;gap:8px}#sits button{margin:0;min-height:42px;font-size:15px}
+textarea,input,select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#0f1230;font-size:16px;margin:4px 0}
+textarea{min-height:96px;resize:vertical}
+select{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--grey) 50%),linear-gradient(135deg,var(--grey) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat}
+button.go{display:block;width:100%;margin:18px 0 8px;min-height:68px;font-size:21px;font-weight:800;color:#fff;border:0;background:linear-gradient(135deg,var(--hot),var(--hot2));box-shadow:0 12px 34px rgba(255,79,94,.45);animation:breathe 3s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 12px 44px rgba(255,138,61,.6)}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
+.chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;max-width:100%}
+.chip b{color:var(--grey);font-weight:600}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--grey);flex:none}
+body[data-s=listening] .dot{background:var(--mint);box-shadow:0 0 0 0 rgba(45,224,176,.6);animation:ping 1.6s infinite}
+body[data-s=thinking] .dot{background:var(--hot2)}
+@keyframes ping{70%{box-shadow:0 0 0 10px rgba(45,224,176,0)}}
+#cost{color:var(--grey);font-size:13px}
+.orb{position:relative;width:120px;height:120px;margin:8px auto 4px}
+.orb i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffb38a,var(--hot) 55%,#8a1d55);box-shadow:0 0 50px rgba(255,79,94,.55)}
+.orb s{position:absolute;inset:0;border-radius:50%;border:2px solid var(--mint);opacity:0}
+body[data-s=listening] .orb s{animation:ring 2.4s infinite}
+body[data-s=listening] .orb s+s{animation-delay:1.2s}
+body[data-s=thinking] .orb i{animation:spin 1s linear infinite;background:conic-gradient(var(--hot),var(--hot2),var(--mint),var(--hot))}
+@keyframes ring{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.7);opacity:0}}
+@keyframes spin{to{transform:rotate(1turn)}}
+.orbLabel{text-align:center;color:var(--grey);font-size:14px;margin-bottom:8px}
+.cue{border-radius:26px;padding:22px;min-height:160px;display:flex;flex-direction:column;justify-content:space-between;margin:12px 0;color:#fff;
+ background:linear-gradient(135deg,var(--hot),var(--hot2));box-shadow:0 14px 40px rgba(255,79,94,.35)}
+.cue small{font-size:13px;font-weight:700;opacity:.85;letter-spacing:.02em}
+.cue b{font-size:clamp(30px,8.5vw,46px);line-height:1.08;font-weight:800;letter-spacing:-.01em}
+.cue.idle{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);box-shadow:none;color:var(--ink)}
+.cue.pop{animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{0%{transform:scale(.92);opacity:.4}100%{transform:scale(1);opacity:1}}
+#live{min-height:2.6em;color:var(--grey);font-style:italic;text-align:center}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acts button{margin:0}
+.acts .big{grid-column:1/-1;background:linear-gradient(135deg,#2a3a8a,#3256c8);border:0;color:#fff;min-height:58px;font-size:19px}
+.acts .end{grid-column:1/-1;background:transparent;border-color:var(--hot);color:var(--hot)}
+#lines{font-size:15px;max-height:38vh;overflow:auto;margin-top:12px;display:flex;flex-direction:column;gap:6px}
+#lines div{padding:9px 13px;border-radius:16px;background:rgba(255,255,255,.06);max-width:92%;align-self:flex-start}
+#lines .c{background:rgba(255,79,94,.16);color:#ffc2c7;font-weight:650;align-self:flex-end}
+#lines .them{background:rgba(79,168,255,.14)}
+#lines .q{background:none;padding:2px 4px;font-size:13px}
+details{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:12px 0}
+summary{font-weight:700;min-height:28px;cursor:pointer}
+ol{padding-left:22px;margin:8px 0}
+label.t{display:flex;gap:12px;align-items:center;min-height:46px;font-size:16px}
+label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
+.recap{white-space:pre-wrap;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:18px;padding:16px;line-height:1.5}
+#hist b{display:block;margin-top:10px}#hist .recap{margin:6px 0 12px;font-size:15px}
+.tag{display:inline-block;background:var(--mint);color:#06281f;font-weight:800;font-size:12px;padding:5px 10px;border-radius:999px;margin:0 0 8px}
+.warn{color:#ffb3a1}
+#dark{position:fixed;inset:0;background:#000;color:#2a2a2a;display:flex;align-items:flex-end;justify-content:center;padding:40px;font-size:15px;z-index:9}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<h1>Conversation coach</h1>
-<p class="q" id="demoTag" hidden style="color:var(--red);font-weight:600">FREE TEST MODE: sample cues, not Claude</p>
-<p class="q">Listens through your iPhone and says short cues in your ear. Put them in your own words.</p>
-
-<div class="box"><div><b>Microphone:</b> <span id="nowMic">not started</span></div><div><b>Sound plays on:</b> <span id="nowOut">checking</span></div><div><b>Status:</b> <span id="nowState">ready</span> <span id="cost" class="q"></span></div></div>
+<header class="top"><div class="logo"><i></i><i></i><i></i><i></i></div><div><h1>Coach</h1><p class="sub">Quick cues in your ear. Say them your way.</p></div></header>
+<span class="tag" id="demoTag" hidden>FREE TEST MODE · sample cues</span>
+<div class="chips"><div class="chip"><span class="dot"></span><span id="nowState">ready</span></div><div class="chip"><b>Mic</b><span id="nowMic">not started</span></div><div class="chip"><b>Sound</b><span id="nowOut">checking</span></div><span id="cost"></span></div>
 
 <section id="setup">
 <details id="keyBox">
@@ -64,25 +103,25 @@ label.t input{width:22px;height:22px;flex:none}
 <p class="q" id="keyMsg"></p>
 </details>
 
-<h2>Mode</h2>
+<div class="card"><h2>Mode</h2>
 <div class="two"><button class="pick" id="mReal" aria-pressed="true">Real conversation</button><button class="pick" id="mPrac" aria-pressed="false">Practice with Claude</button></div>
-<p class="q" id="modeHelp"></p>
-<p class="q" id="policeNote" hidden style="color:var(--red)">Traffic stop uses safety mode: only fixed, pre-written cues about staying calm, honest and polite. Claude does not make up advice here. Not legal advice.</p>
+<p class="q" id="modeHelp"></p></div>
+<p class="q warn" id="policeNote" hidden>Traffic stop uses safety mode: only fixed, pre-written cues about staying calm, honest and polite. Claude does not make up advice here. Not legal advice.</p>
 
-<h2>Situation</h2>
+<div class="card"><h2>Situation</h2>
 <div id="sits"></div>
-<h2>Your goal and cheat sheet</h2>
+</div><div class="card"><h2>Your goal and cheat sheet</h2>
 <p class="q">Names, numbers, topics to bring up, things to avoid. Cues can use these.</p>
 <textarea id="goal"></textarea>
 
-<h2>Settings</h2>
+</div><div class="card"><h2>Settings</h2>
 <label class="t"><input type="checkbox" id="demo"> Free test mode: no key needed, uses sample cues instead of Claude</label>
 <select id="often" aria-label="How often to cue"><option value="20">Cue often (up to every 20 seconds)</option><option value="60" selected>Cue normally (up to once a minute)</option><option value="180">Cue rarely (up to every 3 minutes)</option><option value="freeze">Only when I go quiet (6 seconds of silence)</option></select>
 <select id="style" aria-label="Coaching style"><option value="calm">Style: calm and kind</option><option value="confident">Style: confident</option><option value="warm">Style: warm and curious</option><option value="funny">Style: light and funny</option><option value="tough">Style: tough negotiator</option></select>
 <label class="t"><input type="checkbox" id="voiceOn" checked> Say cues out loud (otherwise a beep)</label>
 <select id="speed" aria-label="Voice speed"><option value="140">Voice speed: slow</option><option value="165" selected>Voice speed: normal</option><option value="195">Voice speed: fast</option></select>
 <button id="testVoice">Test the voice</button>
-<label class="t"><input type="checkbox" id="force" checked> Use the iPhone mic even with headphones (recommended)</label>
+<label class="t"><input type="checkbox" id="force" checked> Use the iPhone mic even with headphones (recommended)</label></div>
 <button class="go" id="start">Start coaching</button>
 <p class="q">Tip: bookmark this page in Safari rather than adding it to the Home Screen, where listening may not work.</p>
 <p class="q">Tell the people you're talking with that you're using an AI helper. Some states require everyone's consent. Not legal advice.</p>
@@ -91,16 +130,17 @@ label.t input{width:22px;height:22px;flex:none}
 </section>
 
 <section id="run" hidden>
+<div class="orb"><i></i><s></s><s></s></div><div class="orbLabel" id="orbLabel">Listening</div>
 <div class="cue idle"><small id="cueLabel">Cue</small><b id="cue">Listening</b></div>
 <div id="live"></div>
-<button id="cueNow">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="darkBtn">Dark screen</button><button id="stop">Stop and recap</button>
+<div class="acts"><button id="cueNow" class="big">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="darkBtn" style="grid-column:1/-1">Dark screen</button><button id="stop" class="end">Stop and recap</button></div>
 <div id="lines"></div>
 </section>
 
 <section id="done" hidden>
-<h2>Recap</h2>
+<div class="card"><h2>Recap</h2>
 <div class="recap" id="recap">Writing your recap</div>
-<button id="copy">Copy recap</button><button id="again">New session</button>
+<button id="copy">Copy recap</button><button id="again" class="pick" aria-pressed="true">New session</button></div>
 </section>
 </main>
 <div id="dark" hidden>Still listening. Tap anywhere to wake the screen.</div>
@@ -147,7 +187,7 @@ async function claude(text,max,system){
   body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:max,thinking:{type:'disabled'},...(system?{system}:{}),messages:[{role:'user',content:text}]})});
  const j=await r.json().catch(()=>({}));
  if(!r.ok){const m=(j.error&&j.error.message)||('Error '+r.status);throw new Error(r.status==401?'Claude did not accept the key. Check it in Step 1.':/credit/i.test(m)?'Out of Claude credit. Add credit in the Console.':m)}
- if(j.usage){spent+=j.usage.input_tokens*0.1e-6+j.usage.output_tokens*0.5e-6;$('cost').textContent='· about $'+spent.toFixed(3)+' this session'}
+ if(j.usage){spent+=j.usage.input_tokens*0.1e-6+j.usage.output_tokens*0.5e-6;$('cost').textContent='about $'+spent.toFixed(3)+' this session'}
  return (j.content||[]).filter(b=>b.type=='text').map(b=>b.text).join('').trim();}
 
 // ---- sound ----
@@ -183,7 +223,7 @@ if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange
 // ---- listening ----
 const R=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,on=false,lines=[],seq=0,timer=0,busy=false,lastCue='',lastCueAt=0,lock=null,lastEvt=0,startedAt=0;
-const state=t=>$('nowState').textContent=t;
+const state=t=>{$('nowState').textContent=t;const s=/listen|your turn/.test(t)?'listening':/think|answering|speaking/.test(t)?'thinking':'idle';document.body.dataset.s=s;if($('orbLabel'))$('orbLabel').textContent=t.charAt(0).toUpperCase()+t.slice(1)};
 function note(t){const d=document.createElement('div');d.className='q';d.textContent=t;$('lines').prepend(d)}
 function addLine(t,kind){lines.push({t,kind:kind||'heard',at:Date.now()});const d=document.createElement('div');if(kind=='cue')d.className='c';if(kind=='them')d.className='them';
  d.textContent=(kind=='cue'?'Cue: ':kind=='them'?'Them: ':kind=='me'?'You: ':'')+t;$('lines').prepend(d)}
@@ -200,7 +240,8 @@ setInterval(()=>{if(on&&rec&&!speaking&&Date.now()-lastEvt>30000){lastEvt=Date.n
 async function keepAwake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(on&&document.visibilityState=='visible')keepAwake()});
 function afterPause(){if(!on)return;if(mode=='prac'){practiceTurn(false);return}const gap=$('often').value=='freeze'?15:+$('often').value;if(Date.now()-lastCueAt<gap*1000)return;askCue(false)}
-const showCue=c=>{lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='Cue';document.querySelector('.cue').className='cue';addLine(c,'cue')};
+const popCue=()=>{const el=document.querySelector('.cue');el.className='cue';void el.offsetWidth;el.className='cue pop'};
+const showCue=c=>{lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='CUE';popCue();addLine(c,'cue')};
 
 // ---- free test mode ----
 const DEMO=[[/\$|\bprice|dollars|cost|pay\b/i,['Ask for their best price','Stay quiet and let them talk','Ask what is included']],
