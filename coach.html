@@ -302,9 +302,11 @@ async function showNow(){const d=await devices();if(!d.some(x=>x.label))return;c
  const forced=!!(hold&&hold.getAudioTracks()[0]&&hold.getAudioTracks()[0].readyState=='live');
  $('nowMic').textContent=forced?'iPhone Microphone (forced)':hp?hp.label+' (headphones mic)':'iPhone Microphone';
  $('nowOut').textContent=hp?hp.label+' (headphones)':'iPhone speaker';
- if(on&&hp&&!forced&&$('force').checked){log('mic stream ended, forcing iPhone mic again');forcePhone()}}
+ }
 
-async function forcePhone(){const ph=(await devices()).find(x=>/iphone/i.test(x.label));if(!ph)return;
+let forcing=false;
+async function forcePhone(){if(forcing)return;forcing=true;try{await forcePhone1()}finally{forcing=false}}
+async function forcePhone1(){const ph=(await devices()).find(x=>/iphone/i.test(x.label));if(!ph){log('no iPhone mic in the device list');return}
  try{if(hold)hold.getTracks().forEach(t=>t.stop());hold=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:ph.deviceId}}});log('forced iPhone mic');if(on)meterOn()}catch(e){note('Could not switch to the iPhone mic')}showNow();}
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',showNow);setInterval(showNow,4000);showNow()}
 
@@ -469,11 +471,12 @@ $('start').onclick=async()=>{
  if(!keyOk()&&!$('demo').checked&&!(isPolice()&&mode=='real')){$('keyBox').open=true;$('keyMsg').textContent='Add your Claude key first, or tick Free test mode.';$('keyBox').scrollIntoView();return}
  if(!R){state('This browser cannot listen. Open the page in Safari.');return}
  audio();beep();
+ if(hold){hold.getTracks().forEach(t=>t.stop());hold=null}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){state('microphone blocked: allow it for this site in Safari');return}
  lines=[];seq=0;lastCue='';lastCueAt=0;spent=0;busy=false;startedAt=Date.now();$('cost').textContent='';$('lines').innerHTML='';$('live').textContent='';
  on=true;$('demoTag').hidden=!$('demo').checked;$('setup').hidden=true;$('done').hidden=true;$('run').hidden=false;
  $('cueNow').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';$('rate').hidden=true;$('moodRow').hidden=true;savePeople($('people').value);
- const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label)))await forcePhone();
+ const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label))){await forcePhone();state('switching to the iPhone mic');await wait(1200)}
  levels=[];uttDbs=[];inUtt=false;meterOn();$('learn').hidden=mode=='prac'||!an;
  showNow();keepAwake();if($('voiceOn').checked){loadVoice();if($('vkind').value=='piper')voiceCached().then(y=>{if(y)loadPiper();else note('Natural voice not downloaded yet, using the robot voice. To get it, tap Test the voice on the setup screen (on Wi-Fi).')})}listen();heardAt=Date.now();hinted=false;hearN=0;log('start: held mic='+(hold?hold.getAudioTracks()[0].label:'none')+' sound='+$('nowOut').textContent);
  if(mode=='prac')practiceTurn(true);};
