@@ -102,7 +102,7 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <div class="lights" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
 <header class="top"><div class="logo"><i></i><i></i><i></i><i></i></div><div><h1>Holiday Coach</h1><p class="sub">Merry cues in your ear. Say them your way.</p></div></header>
 <span class="tag" id="demoTag" hidden>FREE TEST MODE · sample cues</span>
-<div class="chips"><div class="chip"><span class="dot"></span><span id="nowState">ready</span></div><div class="chip"><b>Mic</b><span id="nowMic">not started</span></div><div class="chip"><b>Sound</b><span id="nowOut">not started</span></div><span id="cost"></span></div>
+<div class="chips"><div class="chip"><span class="dot"></span><span id="nowState">ready</span></div><div class="chip"><b>Mic</b><span id="nowMic">not started</span></div><div class="chip"><b>Sound</b><span id="nowOut">not started</span></div><div class="chip"><b>Hearing</b><span id="nowHear">not started</span></div><span id="cost"></span></div>
 
 <section id="setup">
 <details id="howBox"><summary>How it works (30 seconds)</summary>
@@ -152,7 +152,7 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <details id="moreBox"><summary>More settings</summary>
 <label class="t"><input type="checkbox" id="smart"> High stakes: use a smarter Claude (Sonnet, about 20 times the cost, still pennies a cue)</label>
 <button id="resetLikes">Forget which cues I liked</button>
-<label class="t"><input type="checkbox" id="whoOn" checked> Guess who is talking (by loudness, and Claude when your key is set)</label>
+<label class="t"><input type="checkbox" id="whoOn"> Experimental: guess who is talking by loudness. Turn off if the app stops hearing.</label>
 <label class="t"><input type="checkbox" id="force" checked> Use the iPhone mic even with headphones (recommended)</label></details></div>
 <button class="go" id="start">Start coaching</button>
 <p class="q">Tip: keep this page as a Safari bookmark, or try Share, Add to Home Screen. If listening does not work from the Home Screen icon, use the bookmark.</p>
@@ -167,14 +167,14 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <div class="rate" id="rate" hidden><button id="up" aria-pressed="false">👍 Good cue</button><button id="down" aria-pressed="false">👎 Not helpful</button></div>
 <p class="q" id="moodRow" hidden>Mood right now: <span id="mood"></span></p>
 <div id="live"></div>
-<div class="acts"><button id="cueNow" class="big">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="learn">Learn my voice</button><button id="darkBtn">Dark screen</button><button id="stop" class="end">Stop and recap</button></div>
+<div class="acts"><button id="cueNow" class="big">Cue me now</button><button id="more">Tell me more</button><button id="repeat">Repeat</button><button id="learn">Learn my voice</button><button id="darkBtn">Dark screen</button><button id="copyLog">Copy log</button><button id="stop" class="end">Stop and recap</button></div>
 <div id="lines"></div>
 </section>
 
 <section id="done" hidden>
 <div class="card"><h2>Recap</h2>
 <div class="recap" id="recap">Writing your recap</div>
-<button id="copy">Copy recap</button><button id="again" class="pick" aria-pressed="true">New session</button></div>
+<button id="copy">Copy recap</button><button id="copyLog2">Copy log</button><button id="again" class="pick" aria-pressed="true">New session</button></div>
 </section>
 </main>
 <div id="dark" hidden>Still listening. Tap anywhere to wake the screen.</div>
@@ -199,7 +199,8 @@ const pKey=()=>SITS[sit][1];
 const showPeople=()=>{$('pName').textContent=pKey();$('people').value=ppl()[pKey()]||''};
 const savePeople=v=>{const p=ppl();p[pKey()]=v.slice(-1200);store.set('coach_people',JSON.stringify(p))};
 $('people').onchange=()=>savePeople($('people').value);showPeople();
-['voiceOn','whoOn','force'].forEach(id=>{$(id).checked=store.get('coach_'+id,'1')=='1';$(id).onchange=()=>store.set('coach_'+id,$(id).checked?'1':'0')});
+['voiceOn','force'].forEach(id=>{$(id).checked=store.get('coach_'+id,'1')=='1';$(id).onchange=()=>store.set('coach_'+id,$(id).checked?'1':'0')});
+$('whoOn').checked=store.get('coach_who2','0')=='1';$('whoOn').onchange=()=>store.set('coach_who2',$('whoOn').checked?'1':'0');
 if(!store.get('coach_seen','')){$('howBox').open=true;store.set('coach_seen','1')}
 $('smart').checked=store.get('coach_smart','0')=='1';$('smart').onchange=()=>store.set('coach_smart',$('smart').checked?'1':'0');
 $('often').value=store.get('coach_often','60');$('style').value=store.get('coach_style','calm');$('xmas').checked=store.get('coach_xmas','1')=='1';$('speed').value=store.get('coach_speed','165');$('vkind').value=store.get('coach_vkind','piper');$('vkind').onchange=()=>store.set('coach_vkind',$('vkind').value);
@@ -253,6 +254,7 @@ function loadVoice(){if(msLoading)return msLoading;const base='https://cdn.jsdel
 const ORT='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/',PW='https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/',
  VOX='https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx';
 let pv=null,pvLoading=null;
+const voiceCached=async()=>{try{return !!(await (await caches.open('coach-voice')).match(VOX))}catch(e){return false}};
 const vmsg=t=>{$('voiceMsg').textContent=t};
 const script=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('could not load '+src));document.head.append(e)});
 async function cached(url,prog){let c=null;try{c=await caches.open('coach-voice');const hit=await c.match(url);if(hit)return await hit.arrayBuffer()}catch(e){}
@@ -267,7 +269,7 @@ function loadPiper(){if(pvLoading)return pvLoading;
   const model=await cached(VOX,n=>vmsg('Downloading the natural voice: '+n+'%'));
   vmsg('Starting the natural voice');
   const sess=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
-  pv={sess,cfg};vmsg('Natural voice ready. Cues also always show on screen.');return pv})()
+  pv={sess,cfg};log('natural voice ready');vmsg('Natural voice ready. Cues also always show on screen.');return pv})()
   .catch(e=>{console.warn(e);vmsg('The natural voice could not load, so the robot voice is used. Check your internet and tap Test the voice to try again.');pv=null;pvLoading=null;return null});
  return pvLoading;}
 const phonemes=text=>new Promise((ok,no)=>{let got=false;
@@ -286,7 +288,7 @@ let spokeText='',spokeEnd=0;
 function say(text,waitNatural){spokeText=text;return new Promise(async done=>{
  if(!$('voiceOn').checked){beep();spokeEnd=Date.now();return done()}
  let buf=null,natural=false;
- if($('vkind').value=='piper'){if(!pv){if(waitNatural)await loadPiper();else loadPiper()}if(pv){try{buf=await piperBuffer(text);natural=true}catch(e){console.warn(e);vmsg('The natural voice had a hiccup, so that cue used the robot voice.')}}}
+ if($('vkind').value=='piper'){if(!pv&&waitNatural)await loadPiper();if(pv){try{buf=await piperBuffer(text);natural=true}catch(e){console.warn(e);vmsg('The natural voice had a hiccup, so that cue used the robot voice.')}}}
  if(!buf){if(!ms)await loadVoice();if(!ms){beep();return done()}}
  try{if(!buf){const raw=ms.speak(text,{rawdata:'array',speed:+$('speed').value,amplitude:200});buf=await ctx.decodeAudioData(new Uint8Array(raw).buffer)}
   const s=ctx.createBufferSource();s.buffer=buf;const g=ctx.createGain();g.gain.value=natural?1.8:2.5;const c=ctx.createDynamicsCompressor();s.connect(g);g.connect(c);c.connect(ctx.destination);
@@ -303,7 +305,7 @@ async function showNow(){const d=await devices();if(!d.some(x=>x.label))return;c
  if(on&&hp&&!forced&&$('force').checked)forcePhone();}
 
 async function forcePhone(){const ph=(await devices()).find(x=>/iphone/i.test(x.label));if(!ph)return;
- try{if(hold)hold.getTracks().forEach(t=>t.stop());hold=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:ph.deviceId}}});if(on)meterOn()}catch(e){note('Could not switch to the iPhone mic')}showNow();}
+ try{if(hold)hold.getTracks().forEach(t=>t.stop());hold=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:ph.deviceId}}});log('forced iPhone mic');if(on)meterOn()}catch(e){note('Could not switch to the iPhone mic')}showNow();}
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',showNow);setInterval(showNow,4000);showNow()}
 
 // ---- loudness: who is talking ----
@@ -329,24 +331,28 @@ $('learn').onclick=()=>{if(!an){note('Loudness is not available. Turn on "Guess 
 
 // ---- listening ----
 const R=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,on=false,lines=[],seq=0,timer=0,busy=false,lastCue='',lastCueAt=0,lock=null,lastEvt=0,startedAt=0;
+let hearN=0,heardAt=0,hinted=false,rec=null,on=false,lines=[],seq=0,timer=0,busy=false,lastCue='',lastCueAt=0,lock=null,lastEvt=0,startedAt=0;
 const state=t=>{$('nowState').textContent=t;const s=/listen|your turn/.test(t)?'listening':/think|answering|speaking/.test(t)?'thinking':'idle';document.body.dataset.s=s;if($('orbLabel'))$('orbLabel').textContent=t.charAt(0).toUpperCase()+t.slice(1)};
-function note(t){const d=document.createElement('div');d.className='q';d.textContent=t;$('lines').prepend(d)}
+const LOG=[];function log(m){LOG.push(new Date().toLocaleTimeString()+' '+m);if(LOG.length>400)LOG.shift()}
+const copyLog=b=>{const t='Holiday Coach log\n'+navigator.userAgent+'\nSettings: often='+$('often').value+' voice='+$('vkind').value+' force='+$('force').checked+' who='+$('whoOn').checked+' test='+$('demo').checked+' mode='+mode+'\n'+LOG.join('\n');navigator.clipboard.writeText(t).then(()=>{b.textContent='Log copied, paste it to Claude'},()=>{b.textContent='Copy failed'})};
+function note(t){log('NOTE '+t);const d=document.createElement('div');d.className='q';d.textContent=t;$('lines').prepend(d)}
 function render(l){const d=l.el;const who=l.kind=='me'?'me':l.kind=='them'?'them':l.who;
  d.className=l.kind=='cue'?'c':who=='me'?'you':who=='them'?'them':'';d.textContent='';
  const tag=l.kind=='cue'?'Cue':who?(who=='me'?'You':'Them')+(l.guess?'?':''):'';
  if(tag){const s=document.createElement('span');s.className='who';s.textContent=tag;d.append(s)}d.append(document.createTextNode(l.t));}
 function addLine(t,kind,who,guess){const l={t,kind:kind||'heard',at:Date.now(),who,guess};lines.push(l);l.el=document.createElement('div');render(l);$('lines').prepend(l.el);return l}
 function listen(){rec=new R();rec.continuous=true;rec.interimResults=true;rec.lang='en-US';
- rec.onstart=()=>{lastEvt=Date.now()};
- rec.onresult=e=>{lastEvt=Date.now();if(speaking&&mode=='prac')return;let live='';
+ rec.onstart=()=>{lastEvt=Date.now();log('listening started')};
+ rec.onresult=e=>{lastEvt=Date.now();heardAt=Date.now();hearN++;if(hearN<4||hearN%20==0)log('heard words (#'+hearN+')');if(speaking&&mode=='prac')return;let live='';
   for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
    if(r.isFinal){const t=r[0].transcript.trim();if(t&&isEcho(t)){continue}if(t){const lv=uttLevel();if(calib&&mode!='prac'&&lv!=null){myDb=lv;store.set('coach_mydb',String(lv));calib=false;note('Got it. I learned your voice level.');$('learn').textContent='Learn my voice'}
     const g=mode=='prac'?null:guessWho(lv);addLine(t,mode=='prac'?'me':'heard',g,!!g);clearTimeout(timer);const often=$('often').value;timer=setTimeout(afterPause,mode=='prac'?1500:often=='freeze'?6000:often=='turn'?(isQ(t)&&g!='me'?900:2500):1200)}}else live+=r[0].transcript}
   seq++;$('live').textContent=live;inUtt=!!live;if(live)clearTimeout(timer);};
- rec.onerror=e=>{if(e.error=='not-allowed'){note('Microphone blocked. Allow it in Safari settings for this site.');stopAll()}};
- rec.onend=()=>{if(on)setTimeout(()=>{if(on)try{listen()}catch(x){}},250)};
+ rec.onerror=e=>{log('listening error '+e.error);if(e.error=='not-allowed'||e.error=='service-not-allowed'){note('Microphone or Siri dictation blocked. Allow the mic for this site in Safari, and turn on Dictation in iPhone Settings, General, Keyboard.');stopAll()}else if(!/no-speech|aborted/.test(e.error))note('Listening error: '+e.error+'. Restarting.')};
+ rec.onend=()=>{log('listening ended'+(on?', restarting':''));if(on)setTimeout(()=>{if(on)try{listen()}catch(x){}},250)};
  try{rec.start();state('listening')}catch(e){}}
+setInterval(()=>{if(!on)return;const a=Math.round((Date.now()-heardAt)/1000);$('nowHear').textContent=hearN?(a<3?'words now':'words '+a+'s ago'):'nothing yet'},1000);
+setInterval(()=>{if(on&&!hinted&&Date.now()-heardAt>20000){hinted=true;note('Not hearing anything yet? Say something close to the phone. If nothing shows up, tap Stop, make sure Experimental guess who is talking is off, and try again. Copy what this screen says and send it to me.')}},5000);
 setInterval(()=>{if(on&&rec&&!speaking&&Date.now()-lastEvt>30000){lastEvt=Date.now();try{rec.abort()}catch(e){}}},5000);
 async function keepAwake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(on&&document.visibilityState=='visible')keepAwake()});
@@ -361,7 +367,7 @@ const likes=()=>{try{return JSON.parse(store.get('coach_likes','{"up":[],"down":
 const rateUI=()=>{$('rate').hidden=!lastCue||isPolice();$('up').setAttribute('aria-pressed','false');$('down').setAttribute('aria-pressed','false')};
 const rate=k=>{if(!lastCue)return;const L=likes(),o=k=='up'?'down':'up';L[o]=L[o].filter(x=>x!=lastCue);if(!L[k].includes(lastCue))L[k].push(lastCue);L[k]=L[k].slice(-8);store.set('coach_likes',JSON.stringify(L));$('up').setAttribute('aria-pressed',k=='up');$('down').setAttribute('aria-pressed',k=='down')};
 $('up').onclick=()=>rate('up');$('down').onclick=()=>rate('down');$('resetLikes').onclick=()=>{store.del('coach_likes');$('resetLikes').textContent='Done, forgotten'};
-const showCue=c=>{if($('xmas').checked&&!isPolice())chime();lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent=isPolice()&&mode=='real'?'SAFETY CUE':$('often').value=='turn'&&mode=='real'?'YOUR TURN · TRY SAYING':'TRY SAYING';popCue();addLine(c,'cue');rateUI()};
+const showCue=c=>{log('cue: '+c);if($('xmas').checked&&!isPolice())chime();lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent=isPolice()&&mode=='real'?'SAFETY CUE':$('often').value=='turn'&&mode=='real'?'YOUR TURN · TRY SAYING':'TRY SAYING';popCue();addLine(c,'cue');rateUI()};
 
 // ---- free test mode ----
 const DEMO=[[/\$|\bprice|dollars|cost|pay\b/i,['What is your best price?','What is included in that?','I was hoping for lower']],
@@ -387,7 +393,7 @@ const policeCue=()=>POLICE.find(p=>p[0].test(lastSaid()))[1];
 
 // ---- cues ----
 let labelFix=null;
-async function claudeCue(manual){const heard=lines.filter(l=>l.kind=='heard').slice(-12);const ask=$('whoOn').checked&&heard.length>0;
+async function claudeCue(manual){const heard=lines.filter(l=>l.kind=='heard').slice(-12);const ask=heard.length>0;
  const numbered=heard.map((l,i)=>`${i+1}. ${l.who?'('+(l.who=='me'?'sounds like the user':'sounds like the other person')+') ':''}${l.t}`).join('\n');
  const t=await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped for help, so always give a line.':$('often').value=='turn'?'It is probably the user\'s turn to talk now. Give the line to say, 3 to 8 words. If the user was the last to talk and nobody is waiting on them, reply NONE.':'Give a line only if it would clearly help, otherwise NONE.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your line (or NONE), on the next line write MOOD: and one word for the mood right now. Then on another line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:'\n\nAfter your line (or NONE), on a second line write MOOD: and one word for the mood right now.'}`,ask?90:50,SYS);
  const m=t.match(/WHO:\s*([UT\s,]+)/i);if(m){const ls=m[1].replace(/[^UT]/gi,'').toUpperCase();heard.forEach((l,i)=>{const c=ls[i];if(c){l.who=c=='U'?'me':'them';l.guess=false;render(l)}})}
@@ -468,14 +474,14 @@ $('start').onclick=async()=>{
  on=true;$('demoTag').hidden=!$('demo').checked;$('setup').hidden=true;$('done').hidden=true;$('run').hidden=false;
  $('cueNow').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';$('rate').hidden=true;$('moodRow').hidden=true;savePeople($('people').value);
  const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label)))await forcePhone();
- if(!hold&&$('whoOn').checked){try{hold=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){}}
  levels=[];uttDbs=[];inUtt=false;meterOn();$('learn').hidden=mode=='prac'||!an;
- showNow();keepAwake();if($('voiceOn').checked){if($('vkind').value=='piper')loadPiper();loadVoice()}listen();
+ showNow();keepAwake();if($('voiceOn').checked){loadVoice();if($('vkind').value=='piper')voiceCached().then(y=>{if(y)loadPiper();else note('Natural voice not downloaded yet, using the robot voice. To get it, tap Test the voice on the setup screen (on Wi-Fi).')})}listen();heardAt=Date.now();hinted=false;hearN=0;log('start: mic='+$('nowMic').textContent+' sound='+$('nowOut').textContent);
  if(mode=='prac')practiceTurn(true);};
+$('copyLog').onclick=()=>copyLog($('copyLog'));$('copyLog2').onclick=()=>copyLog($('copyLog2'));
 $('cueNow').onclick=()=>askCue(true);
 $('repeat').onclick=()=>{if(lastCue)say($('cue').textContent)};
 $('darkBtn').onclick=()=>{$('dark').hidden=false};$('dark').onclick=()=>{$('dark').hidden=true};
-function stopAll(){on=false;clearTimeout(timer);try{rec&&rec.abort()}catch(e){}if(hold){hold.getTracks().forEach(t=>t.stop());hold=null}
+function stopAll(){log('stopped');on=false;clearTimeout(timer);try{rec&&rec.abort()}catch(e){}if(hold){hold.getTracks().forEach(t=>t.stop());hold=null}
  if(lock){lock.release().catch(()=>{});lock=null}$('dark').hidden=true;state('stopped');showNow();}
 function saveHist(recap){const h=hist();h.unshift({when:new Date().toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),sit:SITS[sit][0]+(mode=='prac'?' (practice)':''),recap});store.set('coach_hist',JSON.stringify(h.slice(0,10)));showHist()}
 function scorecard(mins){const said=lines.filter(l=>l.kind=='heard'||l.kind=='me');let gap=0;
