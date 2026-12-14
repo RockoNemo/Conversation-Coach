@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#06180f">
 <title>Holiday Coach</title>
 <style>
@@ -103,9 +102,12 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <div class="lights" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
 <header class="top"><div class="logo"><i></i><i></i><i></i><i></i></div><div><h1>Holiday Coach</h1><p class="sub">Merry cues in your ear. Say them your way.</p></div></header>
 <span class="tag" id="demoTag" hidden>FREE TEST MODE · sample cues</span>
-<div class="chips"><div class="chip"><span class="dot"></span><span id="nowState">ready</span></div><div class="chip"><b>Mic</b><span id="nowMic">not started</span></div><div class="chip"><b>Sound</b><span id="nowOut">checking</span></div><span id="cost"></span></div>
+<div class="chips"><div class="chip"><span class="dot"></span><span id="nowState">ready</span></div><div class="chip"><b>Mic</b><span id="nowMic">not started</span></div><div class="chip"><b>Sound</b><span id="nowOut">not started</span></div><span id="cost"></span></div>
 
 <section id="setup">
+<details id="howBox"><summary>How it works (30 seconds)</summary>
+<ol class="q"><li>Pick a situation and write your goal.</li><li>Put your earbuds in and the phone face up on the table, near the conversation.</li><li>Tap Start coaching. Short cues play in your ear. Say them your own way.</li><li>Tap Cue me now when you are stuck. Tap Stop and recap at the end.</li></ol>
+<p class="q">No key yet? Leave Free test mode on to try everything for free.</p></details>
 <details id="keyBox">
 <summary id="keySum">Step 1: Add your Claude key</summary>
 <ol>
@@ -139,14 +141,15 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <select id="often" aria-label="How often to cue"><option value="20">Cue often (up to every 20 seconds)</option><option value="60" selected>Cue normally (up to once a minute)</option><option value="180">Cue rarely (up to every 3 minutes)</option><option value="freeze">Only when I go quiet (6 seconds of silence)</option></select>
 <select id="style" aria-label="Coaching style"><option value="calm">Style: calm and kind</option><option value="confident">Style: confident</option><option value="warm">Style: warm and curious</option><option value="funny">Style: light and funny</option><option value="tough">Style: tough negotiator</option></select>
 <label class="t"><input type="checkbox" id="voiceOn" checked> Say cues out loud (otherwise a beep)</label>
+<details id="moreBox"><summary>More settings</summary>
 <select id="speed" aria-label="Voice speed"><option value="140">Voice speed: slow</option><option value="165" selected>Voice speed: normal</option><option value="195">Voice speed: fast</option></select>
 <button id="testVoice">Test the voice</button>
 <label class="t"><input type="checkbox" id="smart"> High stakes: use a smarter Claude (Sonnet, about 20 times the cost, still pennies a cue)</label>
 <button id="resetLikes">Forget which cues I liked</button>
 <label class="t"><input type="checkbox" id="whoOn" checked> Guess who is talking (by loudness, and Claude when your key is set)</label>
-<label class="t"><input type="checkbox" id="force" checked> Use the iPhone mic even with headphones (recommended)</label></div>
+<label class="t"><input type="checkbox" id="force" checked> Use the iPhone mic even with headphones (recommended)</label></details></div>
 <button class="go" id="start">Start coaching</button>
-<p class="q">Tip: bookmark this page in Safari rather than adding it to the Home Screen, where listening may not work.</p>
+<p class="q">Tip: keep this page as a Safari bookmark, or try Share, Add to Home Screen. If listening does not work from the Home Screen icon, use the bookmark.</p>
 <p class="q">Tell the people you're talking with that you're using an AI helper. Some states require everyone's consent. Not legal advice.</p>
 
 <details id="histBox" hidden><summary>Past sessions</summary><div id="hist"></div><button id="clearHist">Delete past sessions</button></details>
@@ -190,6 +193,8 @@ const pKey=()=>SITS[sit][1];
 const showPeople=()=>{$('pName').textContent=pKey();$('people').value=ppl()[pKey()]||''};
 const savePeople=v=>{const p=ppl();p[pKey()]=v.slice(-1200);store.set('coach_people',JSON.stringify(p))};
 $('people').onchange=()=>savePeople($('people').value);showPeople();
+['voiceOn','whoOn','force'].forEach(id=>{$(id).checked=store.get('coach_'+id,'1')=='1';$(id).onchange=()=>store.set('coach_'+id,$(id).checked?'1':'0')});
+if(!store.get('coach_seen','')){$('howBox').open=true;store.set('coach_seen','1')}
 $('smart').checked=store.get('coach_smart','0')=='1';$('smart').onchange=()=>store.set('coach_smart',$('smart').checked?'1':'0');
 $('often').value=store.get('coach_often','60');$('style').value=store.get('coach_style','calm');$('xmas').checked=store.get('coach_xmas','1')=='1';$('speed').value=store.get('coach_speed','165');
 $('demo').checked=store.get('coach_demo','1')=='1'&&!store.get('coach_key','');
@@ -409,7 +414,9 @@ function scorecard(mins){const said=lines.filter(l=>l.kind=='heard'||l.kind=='me
  const myQs=said.filter(l=>(l.kind=='me'||l.who=='me')&&/\?|^(how|what|why|when|where|who|do|did|are|is|can|could|would)\b/i.test(l.t)).length;
  const L=likes();const liked=lines.filter(l=>l.kind=='cue'&&L.up.includes(l.t)).length;
  return `Scorecard: ${mins} min · ${words} words heard · ${qs} questions · ${lines.filter(l=>l.kind=='cue').length} cues${liked?` (${liked} rated good)`:''} · longest quiet stretch ${Math.round(gap/1000)} s${bal}${mine?` · questions you asked ${myQs}`:''}`;}
-$('stop').onclick=async()=>{stopAll();$('run').hidden=true;$('done').hidden=false;
+let stopArm=0;
+$('stop').onclick=async()=>{if(Date.now()-stopArm>3000){stopArm=Date.now();$('stop').textContent='Tap again to stop';setTimeout(()=>{$('stop').textContent='Stop and recap'},3000);return}
+ $('stop').textContent='Stop and recap';stopArm=0;stopAll();$('run').hidden=true;$('done').hidden=false;
  const said=lines.filter(l=>l.kind=='heard'||l.kind=='me');const mins=Math.max(1,Math.round((Date.now()-startedAt)/60000));
  if(said.length<2){$('recap').textContent='Not enough was heard to write a recap.';return}
  const sc=scorecard(mins);
