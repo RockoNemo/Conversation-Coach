@@ -97,7 +97,7 @@ function clip(fromMs,toMs){// returns 16 kHz Float32Array for the time span
 setInterval(()=>{if(!an)return;const b=new Float32Array(1024);an.getFloatTimeDomainData(b);let q=0;for(const v of b)q+=v*v;const db=10*Math.log10(q/1024+1e-10);$('lvl').style.width=Math.max(0,Math.min(100,(db+70)*1.6))+'%'},100);
 
 // ---------- start: force iPhone mic once, then listen (same order as the working app) ----------
-let rec=null,on=false,uttStart=0,heardAt=0;
+let rec=null,on=false,uttStart=0,heardAt=0,snaps=[];
 const devices=async()=>{try{return (await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='audioinput'&&x.deviceId!='default')}catch(e){return[]}};
 $('start').onclick=async()=>{if(on)return;if(!R){log('No speech recognition here. Use Safari.');return}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){log('mic blocked: '+e.name);return}
@@ -111,7 +111,8 @@ function listen(){rec=new R();rec.continuous=true;rec.interimResults=true;rec.la
  rec.onstart=()=>log('listening started');
  rec.onresult=e=>{heardAt=Date.now();let live='';
   for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
-   if(r.isFinal){const t=r[0].transcript.trim();if(t)gotLine(t,uttStart||Date.now()-1500,Date.now());uttStart=0}else{live+=r[0].transcript;if(!uttStart)uttStart=Date.now()}}
+   if(r.isFinal){const t=r[0].transcript.trim();if(t)gotLine(t,uttStart||Date.now()-1500,Date.now(),snaps);uttStart=0;snaps=[]}else{live+=r[0].transcript;if(!uttStart)uttStart=Date.now()}}
+  if(live)snaps.push({t:Date.now(),n:live.trim().split(/\s+/).length});
   $('live').textContent=live;};
  rec.onerror=e=>log('listening error '+e.error);
  rec.onend=()=>{if(on)setTimeout(()=>{if(on)try{listen()}catch(x){}},250)};
@@ -131,21 +132,40 @@ async function learn(who){const b=$(who);if(!on)return;if(!model){$('learnMsg').
 $('me').onclick=()=>learn('me');$('them').onclick=()=>learn('them');
 
 // ---------- label each line ----------
-let n=0,right=0,wrong=0,queue=Promise.resolve();
-function gotLine(text,from,to){const el=document.createElement('div');el.innerHTML='<b>…</b>';el.append(text);const sm=document.createElement('small');el.append(sm);$('lines').prepend(el);
- queue=queue.then(async()=>{if(!model||!meE){sm.textContent='(learn your voice first to get labels)';return}
-  const pcm=clip(from-800,to+300);if(!pcm){sm.textContent='(too short to tell)';return}
-  const {e,ms}=await embed(pcm);const sMe=cos(e,meE),sThem=themE?cos(e,themE):null;
-  const you=themE?sMe>sThem:sMe>0.45;const id=++n;
-  el.className=you?'you':'';el.querySelector('b').textContent=you?'You':'Them';
-  sm.textContent=`match you ${sMe.toFixed(2)}${sThem!=null?' · them '+sThem.toFixed(2):''} · ${(pcm.length/16000).toFixed(1)} s · ${ms} ms`;
-  log(`#${id} ${you?'YOU ':'THEM'} me=${sMe.toFixed(2)}${sThem!=null?' them='+sThem.toFixed(2):''} ${(pcm.length/16000).toFixed(1)}s ${ms}ms "${text.slice(0,40)}"`);
-  el.querySelector('b').onclick=()=>{wrong++;el.querySelector('b').textContent+=' (wrong)';log(`#${id} marked WRONG`)};
- }).catch(err=>{sm.textContent='error: '+err.message;log('label error '+err.message)})}
+let n=0,wrong=0,queue=Promise.resolve();
+const LAG=700,WIN=1.5;// ms speech-to-text lag; window seconds
+function wordsAt(snaps,t,total){// how many words had been recognized by time t
+ let k=0;for(const s of snaps){if(s.t<=t)k=s.n;else break}return Math.min(k,total)}
+function bubble(text,who,info,id){const el=document.createElement('div');el.className=who=='you'?'you':'';
+ const b=document.createElement('b');b.textContent=who=='you'?'You':who=='them'?'Them':'?';el.append(b,text);const sm=document.createElement('small');sm.textContent=info;el.append(sm);
+ b.onclick=()=>{wrong++;b.textContent+=' (wrong)';log(`#${id} "${text.slice(0,30)}" marked WRONG`)};return el}
+function gotLine(text,from,to,snaps){const holder=document.createElement('div');holder.style.background='none';holder.style.padding='0';holder.style.maxWidth='100%';
+ holder.textContent='… '+text;$('lines').prepend(holder);snaps=snaps.slice();
+ queue=queue.then(async()=>{if(!model||!meE){holder.textContent=text+' (learn your voice first)';return}
+  const id=++n,start=from-800,end=to+300,t0=performance.now();
+  const dur=(end-start)/1000,hop=Math.max(WIN,dur/16),wins=[];
+  for(let a=0;a+0.6<=dur;a+=hop){const b=Math.min(dur,a+WIN);const pcm=clip(start+a*1000,start+b*1000);if(!pcm)continue;
+   let q=0;for(const v of pcm)q+=v*v;const rms=Math.sqrt(q/pcm.length);if(rms<0.002){wins.push({a,b,who:null});continue}
+   const {e}=await embed(pcm);const sMe=cos(e,meE),sThem=themE?cos(e,themE):null;
+   wins.push({a,b,who:themE?(sMe>sThem?'you':'them'):(sMe>0.45?'you':'them'),sMe,sThem})}
+  // fill quiet windows from neighbours, then smooth single-window flips
+  for(let k=0;k<wins.length;k++)if(!wins[k].who)wins[k].who=(wins[k-1]||wins[k+1]||{}).who||null;
+  for(let k=1;k<wins.length-1;k++)if(wins[k].who!=wins[k-1].who&&wins[k-1].who==wins[k+1].who)wins[k].who=wins[k-1].who;
+  const words=text.split(/\s+/),segs=[];
+  for(const w of wins){if(!w.who)continue;const wEnd=wordsAt(snaps,start+w.b*1000+LAG,words.length);const last=segs[segs.length-1];
+   if(last&&last.who==w.who)last.to=wEnd;else segs.push({who:w.who,from:last?last.to:0,to:wEnd})}
+  if(!segs.length)segs.push({who:null,from:0,to:words.length});
+  segs[segs.length-1].to=words.length;
+  const ms=Math.round(performance.now()-t0);holder.remove();
+  const parts=segs.filter(sg=>sg.to>sg.from);if(!parts.length)parts.push({who:segs[0].who,from:0,to:words.length});
+  const info=`${wins.length} voice checks · ${dur.toFixed(1)} s · ${ms} ms`;
+  for(const sg of parts)$('lines').prepend(bubble(words.slice(sg.from,sg.to).join(' '),sg.who,info,id));
+  log(`#${id} ${parts.map(sg=>(sg.who=='you'?'YOU':'THEM')+':"'+words.slice(sg.from,sg.to).join(' ').slice(0,30)+'"').join(' | ')}  [${wins.map(w=>w.who=='you'?'Y':w.who=='them'?'T':'.').join('')}] ${dur.toFixed(1)}s ${ms}ms`);
+ }).catch(err=>{holder.textContent=text+' (error: '+err.message+')';log('label error '+err.message)})}
 
 $('stop').onclick=()=>{on=false;try{rec&&rec.abort()}catch(e){}if(hold)hold.getTracks().forEach(t=>t.stop());hold=null;an=null;$('start').textContent='Start listening';log(`stopped. ${n} lines labeled, ${wrong} marked wrong`)};
 $('copy').onclick=()=>navigator.clipboard.writeText('Voice ID test\n'+LOG.join('\n')).then(()=>$('copy').textContent='Copied, paste it to Claude',()=>$('copy').textContent='Copy failed');
-window.__vt={clip,gotLine,get ring(){return ring},setModel:(m,p)=>{model=m;proc=p},setMe:e=>meE=e};
+window.__vt={wordsAt,freeze:()=>{node.onaudioprocess=null;ringFull=true;return {pos:ringPos,rate:RATE}},clip,gotLine,get ring(){return ring},setModel:(m,p)=>{model=m;proc=p},setMe:e=>meE=e};
 </script>
 </body>
 </html>
