@@ -255,7 +255,7 @@ function loadVoice(){if(msLoading)return msLoading;const base='https://cdn.jsdel
 const ORT='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/',PW='https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/',
  VOX='https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx';
 let pv=null,pvLoading=null;
-const voiceCached=async()=>{try{return !!(await (await caches.open('coach-voice')).match(VOX))}catch(e){return false}};
+const voiceCached=async()=>{if(store.get('coach_pv_ok','')=='1')return true;try{return !!(await (await caches.open('coach-voice')).match(VOX))}catch(e){return false}};
 const vmsg=t=>{$('voiceMsg').textContent=t};
 const script=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('could not load '+src));document.head.append(e)});
 async function cached(url,prog){let c=null;try{c=await caches.open('coach-voice');const hit=await c.match(url);if(hit)return await hit.arrayBuffer()}catch(e){}
@@ -270,7 +270,7 @@ function loadPiper(){if(pvLoading)return pvLoading;
   const model=await cached(VOX,n=>vmsg('Downloading the natural voice: '+n+'%'));
   vmsg('Starting the natural voice');
   const sess=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
-  pv={sess,cfg};log('natural voice ready');vmsg('Natural voice ready. Cues also always show on screen.');return pv})()
+  pv={sess,cfg};store.set('coach_pv_ok','1');log('natural voice ready');vmsg('Natural voice ready. Cues also always show on screen.');return pv})()
   .catch(e=>{console.warn(e);vmsg('The natural voice could not load, so the robot voice is used. Check your internet and tap Test the voice to try again.');pv=null;pvLoading=null;return null});
  return pvLoading;}
 const phonemes=text=>new Promise((ok,no)=>{let got=false;
@@ -477,11 +477,11 @@ $('start').onclick=async()=>{
  if(hold){hold.getTracks().forEach(t=>t.stop());hold=null}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){state('microphone blocked: allow it for this site in Safari');return}
  lines=[];seq=0;lastCue='';lastCueAt=0;spent=0;busy=false;startedAt=Date.now();$('cost').textContent='';$('lines').innerHTML='';$('live').textContent='';
- on=true;$('demoTag').hidden=!$('demo').checked;$('setup').hidden=true;$('done').hidden=true;$('run').hidden=false;
+ on=true;heardAt=Date.now();hinted=false;hearN=0;$('nowHear').textContent='nothing yet';$('demoTag').hidden=!$('demo').checked;$('setup').hidden=true;$('done').hidden=true;$('run').hidden=false;
  $('cueNow').hidden=mode=='prac';$('cue').textContent=mode=='prac'?'Starting practice':'Listening';$('cueLabel').textContent='Cues will appear here';document.querySelector('.cue').className='cue idle';$('rate').hidden=true;$('moodRow').hidden=true;savePeople($('people').value);
  const d=await devices();if($('force').checked&&d.some(x=>x.label&&!/iphone/i.test(x.label))){await forcePhone();state('switching to the iPhone mic');await wait(1200)}
  levels=[];uttDbs=[];inUtt=false;meterOn();$('learn').hidden=mode=='prac'||!an;
- showNow();keepAwake();if($('voiceOn').checked){loadVoice();if($('vkind').value=='piper')voiceCached().then(y=>{if(y)loadPiper();else note('Natural voice not downloaded yet, using the robot voice. To get it, tap Test the voice on the setup screen (on Wi-Fi).')})}listen();heardAt=Date.now();hinted=false;hearN=0;log('start: held mic='+(hold?hold.getAudioTracks()[0].label:'none')+' sound='+$('nowOut').textContent);
+ showNow();keepAwake();if($('voiceOn').checked){loadVoice();if($('vkind').value=='piper')voiceCached().then(y=>{if(y){if(!pv)log('loading natural voice');loadPiper()}else note('Natural voice not downloaded yet, using the robot voice. To get it, tap Test the voice on the setup screen (on Wi-Fi).')})}listen();heardAt=Date.now();hinted=false;hearN=0;log('start: held mic='+(hold?hold.getAudioTracks()[0].label:'none')+' sound='+$('nowOut').textContent);
  if(mode=='prac')practiceTurn(true);};
 $('copyLog').onclick=()=>copyLog($('copyLog'));$('copyLog2').onclick=()=>copyLog($('copyLog2'));
 $('cueNow').onclick=()=>askCue(true);
