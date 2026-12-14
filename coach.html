@@ -135,9 +135,10 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <p class="q">Saved on this phone. Claude adds new facts after each recap (with your key) so it remembers next time. Edit or clear it any time.</p>
 <textarea id="people" placeholder="Example: Retired, loves fishing, knee surgery in March"></textarea>
 
-</div><div class="card"><h2>Learn my voice (5 seconds)</h2>
+</div><div class="card"><h2>Learn my voice and test listening (6 seconds)</h2>
 <p class="q">Helps the app tell you apart from the other person. Put the phone where it will sit during the talk (and your earbuds in if you use them), tap the button, then talk normally until it says done.</p>
 <button id="learnSetup">Learn my voice</button>
+<div id="lvWrap" hidden><div class="q">How loud I hear you:</div><div style="height:14px;border-radius:7px;background:#08200f;border:1px solid var(--line);overflow:hidden"><div id="lvBar" style="height:100%;width:0;background:linear-gradient(90deg,var(--mint),var(--hot2));transition:width .1s"></div></div><div class="q">Words I hear: <b id="lvWords">(nothing yet)</b></div></div>
 <p class="q" id="learnMsg"></p>
 </div><div class="card"><h2>Settings</h2>
 <label class="t"><input type="checkbox" id="xmas" checked> Christmas mode: festive, playful cues with a sleigh-bell chime</label>
@@ -320,15 +321,17 @@ function guessWho(lv){if(lv==null||!$('whoOn').checked)return null;uttDbs.push(l
  if(myDb!=null)return lv>=myDb-7?'me':'them';
  const hi=Math.max(...uttDbs),lo=Math.min(...uttDbs);if(hi-lo<8)return null;return lv>=(hi+lo)/2?'me':'them'}
 $('learnMsg').textContent=myDb!=null?'Your voice is learned. Tap again to redo it.':'';
-$('learnSetup').onclick=async()=>{if(on)return;audio();const b=$('learnSetup');b.disabled=true;let st=null;
+$('learnSetup').onclick=async()=>{if(on)return;audio();const b=$('learnSetup');b.disabled=true;let st=null,lr=null,heardTxt='';$('lvWrap').hidden=false;$('lvWords').textContent='(nothing yet)';$('lvBar').style.width='0';$('learnMsg').textContent='';
  try{const ph=$('force').checked?(await devices()).find(x=>/iphone/i.test(x.label)):null;
   st=await navigator.mediaDevices.getUserMedia({audio:ph?{deviceId:{exact:ph.deviceId}}:true});
   const s2=ctx.createMediaStreamSource(st),a2=ctx.createAnalyser();a2.fftSize=1024;s2.connect(a2);const lv=[];
-  for(let i=5;i>0;i--){b.textContent='Talk now: '+i;for(let k=0;k<10;k++){await wait(100);a2.getFloatTimeDomainData(buf);let q=0;for(const v of buf)q+=v*v;lv.push(10*Math.log10(q/buf.length+1e-10))}}
+  if(R){try{lr=new R();lr.continuous=true;lr.interimResults=true;lr.lang='en-US';lr.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;heardTxt=t.trim();$('lvWords').textContent=heardTxt||'(nothing yet)'};lr.onerror=e=>log('learn voice listening error '+e.error);lr.start()}catch(e){lr=null}}
+  for(let i=6;i>0;i--){b.textContent='Talk now: '+i;for(let k=0;k<10;k++){await wait(100);a2.getFloatTimeDomainData(buf);let q=0;for(const v of buf)q+=v*v;const db=10*Math.log10(q/buf.length+1e-10);lv.push(db);$('lvBar').style.width=Math.max(0,Math.min(100,(db+70)*1.6))+'%'}}
   s2.disconnect();const top=lv.sort((x,y)=>y-x).slice(0,Math.ceil(lv.length/2));const db=top.reduce((x,y)=>x+y,0)/top.length;
-  if(db<-60){$('learnMsg').textContent='I could not hear you. Try again a bit louder.'}else{myDb=db;store.set('coach_mydb',String(db));$('learnMsg').textContent='Done. Your voice is learned and saved on this phone.'}
+  if(lr){try{lr.stop()}catch(e){}await wait(600)}
+  if(db<-60){$('learnMsg').textContent='I could not hear you. Try again a bit louder or closer.'}else{myDb=db;store.set('coach_mydb',String(db));$('learnMsg').textContent='Done, your voice level is saved.'+(heardTxt?' I heard you say: "'+heardTxt+'", so listening works.':' I did not catch any words, though. If that keeps happening, check that Dictation is on in iPhone Settings, General, Keyboard.')}
  }catch(e){$('learnMsg').textContent='Could not use the microphone. Allow it for this site in Safari.'}
- if(st)st.getTracks().forEach(t=>t.stop());b.disabled=false;b.textContent='Learn my voice';};
+ try{lr&&lr.abort()}catch(e){}if(st)st.getTracks().forEach(t=>t.stop());$('lvBar').style.width='0';b.disabled=false;b.textContent='Learn my voice';};
 $('learn').onclick=()=>{if(!an){note('Loudness is not available. Turn on "Guess who is talking" before starting.');return}calib=true;$('learn').textContent='Say a sentence now';note('Say one normal sentence now so I can learn your voice.')};
 
 // ---- listening ----
