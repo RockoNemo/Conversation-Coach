@@ -4,17 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0b0d1a">
-<title>Conversation coach</title>
+<meta name="theme-color" content="#06180f">
+<title>Holiday Coach</title>
 <style>
-:root{--bg:#0b0d1a;--card:#151935;--card2:#1d2246;--ink:#f4f5ff;--grey:#9aa0c8;--line:#2a3060;--hot:#ff4f5e;--hot2:#ff8a3d;--mint:#2de0b0;--sky:#4fa8ff;--red:#ff4f5e;--soft:#1d2246}
+:root{--bg:#06180f;--card:#0d2a1b;--card2:#123622;--ink:#fff8ec;--grey:#b9cdb8;--line:#235c38;--hot:#d7263d;--hot2:#f2b134;--mint:#7ee0a1;--sky:#f2b134;--red:#d7263d;--soft:#123622}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg)}
 body{margin:0;color:var(--ink);font:17px/1.45 -apple-system,"SF Pro Rounded",system-ui,sans-serif;min-height:100vh;
- background:radial-gradient(120% 60% at 0% 0%,#2a1848 0%,transparent 55%),radial-gradient(90% 50% at 100% 10%,#3b1630 0%,transparent 55%),var(--bg)}
+ background:radial-gradient(120% 60% at 0% 0%,#4a0f1c 0%,transparent 55%),radial-gradient(90% 50% at 100% 10%,#3a3010 0%,transparent 50%),var(--bg)}
+.snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.snow i{position:absolute;top:-12px;width:6px;height:6px;border-radius:50%;background:#fff;opacity:.8;animation:fall linear infinite}
+@keyframes fall{to{transform:translate3d(30px,105vh,0)}}
+main{position:relative;z-index:1}
+.lights{display:flex;justify-content:space-between;margin:0 4px 6px;height:14px}
+.lights b{width:9px;height:13px;border-radius:50% 50% 45% 45%;animation:twinkle 1.6s infinite}
+.lights b:nth-child(4n+1){background:#d7263d}.lights b:nth-child(4n+2){background:#f2b134;animation-delay:.4s}.lights b:nth-child(4n+3){background:#3fbf6f;animation-delay:.8s}.lights b:nth-child(4n){background:#4fa8ff;animation-delay:1.2s}
+@keyframes twinkle{50%{opacity:.35}}
 main{max-width:620px;margin:0 auto;padding:18px 16px 70px}
 header.top{display:flex;align-items:center;gap:14px;margin:6px 0 14px}
-.logo{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--hot),var(--hot2));display:flex;align-items:center;justify-content:center;gap:3px;box-shadow:0 8px 24px rgba(255,79,94,.4)}
+.logo{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--hot),#1f7a44);display:flex;align-items:center;justify-content:center;gap:3px;box-shadow:0 8px 24px rgba(215,38,61,.45);position:relative}
 .logo i{display:block;width:5px;border-radius:3px;background:#fff}
 .logo i:nth-child(1){height:14px}.logo i:nth-child(2){height:26px}.logo i:nth-child(3){height:20px}.logo i:nth-child(4){height:10px}
 h1{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1}
@@ -27,14 +35,14 @@ button,select,textarea,input{font:inherit;color:inherit}
 button{min-height:48px;padding:0 18px;border:1px solid var(--line);background:var(--card2);border-radius:999px;font-weight:650;margin:4px 6px 4px 0;transition:transform .12s,background .2s}
 button:active{transform:scale(.96)}
 button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
-button.pick[aria-pressed=true]{background:linear-gradient(135deg,var(--hot),var(--hot2));border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(255,79,94,.35)}
+button.pick[aria-pressed=true]{background:linear-gradient(135deg,var(--hot),var(--hot2));border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(215,38,61,.35)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two button{margin:0}
 #sits{display:flex;flex-wrap:wrap;gap:8px}#sits button{margin:0;min-height:42px;font-size:15px}
-textarea,input,select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#0f1230;font-size:16px;margin:4px 0}
+textarea,input,select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#08200f;font-size:16px;margin:4px 0}
 textarea{min-height:96px;resize:vertical}
 select{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--grey) 50%),linear-gradient(135deg,var(--grey) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat}
-button.go{display:block;width:100%;margin:18px 0 8px;min-height:68px;font-size:21px;font-weight:800;color:#fff;border:0;background:linear-gradient(135deg,var(--hot),var(--hot2));box-shadow:0 12px 34px rgba(255,79,94,.45);animation:breathe 3s ease-in-out infinite}
-@keyframes breathe{50%{box-shadow:0 12px 44px rgba(255,138,61,.6)}}
+button.go{display:block;width:100%;margin:18px 0 8px;min-height:68px;font-size:21px;font-weight:800;color:#fff;border:0;background:linear-gradient(135deg,var(--hot),var(--hot2));box-shadow:0 12px 34px rgba(215,38,61,.45);animation:breathe 3s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 12px 44px rgba(242,177,52,.6)}}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
 .chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;max-width:100%}
 .chip b{color:var(--grey);font-weight:600}
@@ -44,8 +52,10 @@ body[data-s=listening] .dot{background:var(--mint);box-shadow:0 0 0 0 rgba(45,22
 body[data-s=thinking] .dot{background:var(--hot2)}
 @keyframes ping{70%{box-shadow:0 0 0 10px rgba(45,224,176,0)}}
 #cost{color:var(--grey);font-size:13px}
-.orb{position:relative;width:120px;height:120px;margin:8px auto 4px}
-.orb i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffb38a,var(--hot) 55%,#8a1d55);box-shadow:0 0 50px rgba(255,79,94,.55)}
+.orb{position:relative;width:120px;height:120px;margin:30px auto 4px}
+.orb i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9aa5,var(--hot) 55%,#6e0f1e);box-shadow:0 0 50px rgba(215,38,61,.55)}
+.orb:before{content:'';position:absolute;left:50%;top:-12px;width:28px;height:16px;margin-left:-14px;border-radius:4px;background:linear-gradient(90deg,#b8841c,#f2d27a,#b8841c);z-index:1}
+.orb:after{content:'';position:absolute;left:50%;top:-24px;width:14px;height:14px;margin-left:-7px;border:3px solid #d9b55a;border-radius:50%;border-bottom-color:transparent}
 .orb s{position:absolute;inset:0;border-radius:50%;border:2px solid var(--mint);opacity:0}
 body[data-s=listening] .orb s{animation:ring 2.4s infinite}
 body[data-s=listening] .orb s+s{animation-delay:1.2s}
@@ -54,7 +64,7 @@ body[data-s=thinking] .orb i{animation:spin 1s linear infinite;background:conic-
 @keyframes spin{to{transform:rotate(1turn)}}
 .orbLabel{text-align:center;color:var(--grey);font-size:14px;margin-bottom:8px}
 .cue{border-radius:26px;padding:22px;min-height:160px;display:flex;flex-direction:column;justify-content:space-between;margin:12px 0;color:#fff;
- background:linear-gradient(135deg,var(--hot),var(--hot2));box-shadow:0 14px 40px rgba(255,79,94,.35)}
+ background:linear-gradient(135deg,var(--hot),var(--hot2));box-shadow:0 14px 40px rgba(215,38,61,.35)}
 .cue small{font-size:13px;font-weight:700;opacity:.85;letter-spacing:.02em}
 .cue b{font-size:clamp(30px,8.5vw,46px);line-height:1.08;font-weight:800;letter-spacing:-.01em}
 .cue.idle{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);box-shadow:none;color:var(--ink)}
@@ -62,12 +72,12 @@ body[data-s=thinking] .orb i{animation:spin 1s linear infinite;background:conic-
 @keyframes pop{0%{transform:scale(.92);opacity:.4}100%{transform:scale(1);opacity:1}}
 #live{min-height:2.6em;color:var(--grey);font-style:italic;text-align:center}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acts button{margin:0}
-.acts .big{grid-column:1/-1;background:linear-gradient(135deg,#2a3a8a,#3256c8);border:0;color:#fff;min-height:58px;font-size:19px}
+.acts .big{grid-column:1/-1;background:linear-gradient(135deg,#1f7a44,#2fa35d);border:0;color:#fff;min-height:58px;font-size:19px}
 .acts .end{grid-column:1/-1;background:transparent;border-color:var(--hot);color:var(--hot)}
 #lines{font-size:15px;max-height:38vh;overflow:auto;margin-top:12px;display:flex;flex-direction:column;gap:6px}
 #lines div{padding:9px 13px;border-radius:16px;background:rgba(255,255,255,.06);max-width:92%;align-self:flex-start}
-#lines .c{background:rgba(255,79,94,.16);color:#ffc2c7;font-weight:650;align-self:flex-end}
-#lines .them{background:rgba(79,168,255,.14)}
+#lines .c{background:rgba(215,38,61,.2);color:#ffd9dd;font-weight:650;align-self:flex-end}
+#lines .them{background:rgba(242,177,52,.14)}
 #lines .q{background:none;padding:2px 4px;font-size:13px}
 details{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:12px 0}
 summary{font-weight:700;min-height:28px;cursor:pointer}
@@ -76,7 +86,7 @@ label.t{display:flex;gap:12px;align-items:center;min-height:46px;font-size:16px}
 label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 .recap{white-space:pre-wrap;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:18px;padding:16px;line-height:1.5}
 #hist b{display:block;margin-top:10px}#hist .recap{margin:6px 0 12px;font-size:15px}
-.tag{display:inline-block;background:var(--mint);color:#06281f;font-weight:800;font-size:12px;padding:5px 10px;border-radius:999px;margin:0 0 8px}
+.tag{display:inline-block;background:var(--hot2);color:#2a1a00;font-weight:800;font-size:12px;padding:5px 10px;border-radius:999px;margin:0 0 8px}
 .warn{color:#ffb3a1}
 #dark{position:fixed;inset:0;background:#000;color:#2a2a2a;display:flex;align-items:flex-end;justify-content:center;padding:40px;font-size:15px;z-index:9}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -84,8 +94,10 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 </style>
 </head>
 <body>
+<div class="snow" id="snow" aria-hidden="true"></div>
 <main>
-<header class="top"><div class="logo"><i></i><i></i><i></i><i></i></div><div><h1>Coach</h1><p class="sub">Quick cues in your ear. Say them your way.</p></div></header>
+<div class="lights" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+<header class="top"><div class="logo"><i></i><i></i><i></i><i></i></div><div><h1>Holiday Coach</h1><p class="sub">Merry cues in your ear. Say them your way.</p></div></header>
 <span class="tag" id="demoTag" hidden>FREE TEST MODE · sample cues</span>
 <div class="chips"><div class="chip"><span class="dot"></span><span id="nowState">ready</span></div><div class="chip"><b>Mic</b><span id="nowMic">not started</span></div><div class="chip"><b>Sound</b><span id="nowOut">checking</span></div><span id="cost"></span></div>
 
@@ -115,6 +127,7 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 <textarea id="goal"></textarea>
 
 </div><div class="card"><h2>Settings</h2>
+<label class="t"><input type="checkbox" id="xmas" checked> Christmas mode: festive, playful cues with a sleigh-bell chime</label>
 <label class="t"><input type="checkbox" id="demo"> Free test mode: no key needed, uses sample cues instead of Claude</label>
 <select id="often" aria-label="How often to cue"><option value="20">Cue often (up to every 20 seconds)</option><option value="60" selected>Cue normally (up to once a minute)</option><option value="180">Cue rarely (up to every 3 minutes)</option><option value="freeze">Only when I go quiet (6 seconds of silence)</option></select>
 <select id="style" aria-label="Coaching style"><option value="calm">Style: calm and kind</option><option value="confident">Style: confident</option><option value="warm">Style: warm and curious</option><option value="funny">Style: light and funny</option><option value="tough">Style: tough negotiator</option></select>
@@ -160,7 +173,7 @@ const SITS=[
 let sit=Math.min(+store.get('coach_sit',0)||0,SITS.length-1),mode=store.get('coach_mode','real');
 $('sits').innerHTML=SITS.map((s,i)=>`<button class="pick" data-i="${i}" aria-pressed="${i==sit}">${s[0]}</button>`).join('');
 $('goal').value=store.get('coach_goal',SITS[sit][2]);
-$('often').value=store.get('coach_often','60');$('style').value=store.get('coach_style','calm');$('speed').value=store.get('coach_speed','165');
+$('often').value=store.get('coach_often','60');$('style').value=store.get('coach_style','calm');$('xmas').checked=store.get('coach_xmas','1')=='1';$('speed').value=store.get('coach_speed','165');
 $('demo').checked=store.get('coach_demo','1')=='1'&&!store.get('coach_key','');
 $('sits').onclick=e=>{const b=e.target.closest('button');if(!b)return;const old=SITS[sit][2];sit=+b.dataset.i;store.set('coach_sit',sit);
  for(const x of $('sits').children)x.setAttribute('aria-pressed',x===b);
@@ -169,6 +182,9 @@ const isPolice=()=>SITS[sit][0]=='Traffic stop';const police=()=>{$('policeNote'
 const setMode=m=>{mode=m;store.set('coach_mode',m);$('mReal').setAttribute('aria-pressed',m=='real');$('mPrac').setAttribute('aria-pressed',m=='prac');
  $('modeHelp').textContent=m=='real'?'Listens to a real conversation and coaches you.':'Claude plays the other person out loud. Talk back to rehearse, and get a tip after each reply. Headphones work best.';};
 $('mReal').onclick=()=>setMode('real');$('mPrac').onclick=()=>setMode('prac');setMode(mode);
+
+// ---- snow ----
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches){let s='';for(let i=0;i<28;i++){const z=2+Math.random()*5;s+=`<i style="left:${(Math.random()*100).toFixed(1)}%;width:${z.toFixed(1)}px;height:${z.toFixed(1)}px;animation-duration:${(7+Math.random()*9).toFixed(1)}s;animation-delay:-${(Math.random()*15).toFixed(1)}s"></i>`}$('snow').innerHTML=s}
 
 // ---- key ----
 const keyOk=()=>!!store.get('coach_key','');
@@ -193,6 +209,7 @@ async function claude(text,max,system){
 // ---- sound ----
 let ctx=null,ms=null,msLoading=null;
 const audio=()=>{try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}};
+function chime(){try{[1568,1319,1047].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.11;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.001,t+.5);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.5)})}catch(e){}}
 function beep(){try{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;g.gain.value=1;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.18)}catch(e){}}
 function loadVoice(){if(msLoading)return msLoading;const base='https://cdn.jsdelivr.net/npm/mespeak@2.0.2/';
  msLoading=(async()=>{const m=await import(base+'+esm');const x=m.default||m;
@@ -241,7 +258,7 @@ async function keepAwake(){try{lock=await navigator.wakeLock.request('screen')}c
 document.addEventListener('visibilitychange',()=>{if(on&&document.visibilityState=='visible')keepAwake()});
 function afterPause(){if(!on)return;if(mode=='prac'){practiceTurn(false);return}const gap=$('often').value=='freeze'?15:+$('often').value;if(Date.now()-lastCueAt<gap*1000)return;askCue(false)}
 const popCue=()=>{const el=document.querySelector('.cue');el.className='cue';void el.offsetWidth;el.className='cue pop'};
-const showCue=c=>{lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='CUE';popCue();addLine(c,'cue')};
+const showCue=c=>{if($('xmas').checked&&!isPolice())chime();lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='CUE';popCue();addLine(c,'cue')};
 
 // ---- free test mode ----
 const DEMO=[[/\$|\bprice|dollars|cost|pay\b/i,['Ask for their best price','Stay quiet and let them talk','Ask what is included']],
@@ -252,7 +269,8 @@ const DEMO=[[/\$|\bprice|dollars|cost|pay\b/i,['Ask for their best price','Stay 
 const DEMO_REPLIES=['Hmm, tell me more about that.','I am not sure that works for me. Why should I agree?','Okay. What else is on your mind?','That is interesting. How did that happen?','I hear you, but I need something better than that.'];
 let demoN=0;const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const lastSaid=()=>(lines.filter(l=>l.kind=='heard'||l.kind=='me').slice(-1)[0]||{t:''}).t;
-async function demoCue(){await wait(700);const set=DEMO.find(d=>d[0].test(lastSaid()))[1];return set[demoN++%set.length];}
+const XDEMO=['Ask their favorite Christmas memory','Spread some cheer, give a compliment','Ask what is on their wish list','Sleigh it, ask a follow up','Ho ho ho, share a funny story','Ask about holiday plans'];
+async function demoCue(){await wait(700);if($('xmas').checked&&!isPolice())return XDEMO[demoN++%XDEMO.length];const set=DEMO.find(d=>d[0].test(lastSaid()))[1];return set[demoN++%set.length];}
 
 // ---- traffic stop safety mode: fixed cues only ----
 const POLICE=[[/licen[cs]e|registration|insurance|id\b/i,'Say where it is before reaching'],
@@ -275,7 +293,7 @@ Rules:
 - Do not repeat a recent cue.
 The transcript comes from one microphone and does not say who spoke. Work it out from context. The user is the one pursuing the goal.`;
 const STYLES={calm:'calm and kind',confident:'confident and direct',warm:'warm and curious',funny:'light and playful, with gentle humor',tough:'a firm, patient negotiator who never caves early'};
-const context=()=>`Situation: ${SITS[sit][0]} (talking with ${SITS[sit][1]})\nCoaching style: ${STYLES[$('style').value]}\nUser's goal and cheat sheet: ${$('goal').value.trim()||'(none)'}`;
+const context=()=>`Situation: ${SITS[sit][0]} (talking with ${SITS[sit][1]})\nCoaching style: ${STYLES[$('style').value]}${$('xmas').checked&&!isPolice()?'\nChristmas mode is ON: give cues and replies a fun, festive holiday twist (cheer, cocoa, sleigh, elves, presents) while staying genuinely useful, short and honest.':''}\nUser's goal and cheat sheet: ${$('goal').value.trim()||'(none)'}`;
 const recent=n=>lines.slice(-n).map(l=>({cue:'[cue given] ',them:'Them: ',me:'User: ',heard:''}[l.kind])+l.t).join('\n');
 const clean=c=>c.split('\n')[0].replace(/^(cue|tip):\s*/i,'').replace(/^["'“]|["'”.]$/g,'').trim();
 async function askCue(manual){if(busy||!on)return;busy=true;const start=seq;state('thinking');
@@ -310,7 +328,7 @@ $('clearHist').onclick=()=>{store.del('coach_hist');showHist()};
 
 // ---- start / stop ----
 $('start').onclick=async()=>{
- store.set('coach_goal',$('goal').value);store.set('coach_often',$('often').value);store.set('coach_style',$('style').value);store.set('coach_speed',$('speed').value);store.set('coach_demo',$('demo').checked?'1':'0');
+ store.set('coach_goal',$('goal').value);store.set('coach_often',$('often').value);store.set('coach_style',$('style').value);store.set('coach_xmas',$('xmas').checked?'1':'0');store.set('coach_speed',$('speed').value);store.set('coach_demo',$('demo').checked?'1':'0');
  if(!keyOk()&&!$('demo').checked&&!(isPolice()&&mode=='real')){$('keyBox').open=true;$('keyMsg').textContent='Add your Claude key first, or tick Free test mode.';$('keyBox').scrollIntoView();return}
  if(!R){state('This browser cannot listen. Open the page in Safari.');return}
  audio();beep();
