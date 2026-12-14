@@ -138,7 +138,7 @@ label.t input{width:24px;height:24px;flex:none;accent-color:var(--hot)}
 </div><div class="card"><h2>Settings</h2>
 <label class="t"><input type="checkbox" id="xmas" checked> Christmas mode: festive, playful cues with a sleigh-bell chime</label>
 <label class="t"><input type="checkbox" id="demo"> Free test mode: no key needed, uses sample cues instead of Claude</label>
-<select id="often" aria-label="How often to cue"><option value="20">Cue often (up to every 20 seconds)</option><option value="60" selected>Cue normally (up to once a minute)</option><option value="180">Cue rarely (up to every 3 minutes)</option><option value="freeze">Only when I go quiet (6 seconds of silence)</option></select>
+<select id="often" aria-label="How often to cue"><option value="20">Cue often (up to every 20 seconds)</option><option value="60" selected>Cue normally (up to once a minute)</option><option value="180">Cue rarely (up to every 3 minutes)</option><option value="turn">When it is my turn: after a question or a pause, tell me what to say</option><option value="freeze">Only when I go quiet (6 seconds of silence)</option></select>
 <select id="style" aria-label="Coaching style"><option value="calm">Style: calm and kind</option><option value="confident">Style: confident</option><option value="warm">Style: warm and curious</option><option value="funny">Style: light and funny</option><option value="tough">Style: tough negotiator</option></select>
 <label class="t"><input type="checkbox" id="voiceOn" checked> Say cues out loud (otherwise a beep)</label>
 <select id="vkind" aria-label="Voice"><option value="piper">Voice: natural (free)</option><option value="robot">Voice: robot (small, loads fast)</option></select>
@@ -327,7 +327,7 @@ function listen(){rec=new R();rec.continuous=true;rec.interimResults=true;rec.la
  rec.onresult=e=>{lastEvt=Date.now();if(speaking&&mode=='prac')return;let live='';
   for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
    if(r.isFinal){const t=r[0].transcript.trim();if(t){const lv=uttLevel();if(calib&&mode!='prac'&&lv!=null){myDb=lv;calib=false;note('Got it. I learned your voice level.');$('learn').textContent='Learn my voice'}
-    const g=mode=='prac'?null:guessWho(lv);addLine(t,mode=='prac'?'me':'heard',g,!!g);clearTimeout(timer);timer=setTimeout(afterPause,mode=='prac'?1500:$('often').value=='freeze'?6000:1200)}}else live+=r[0].transcript}
+    const g=mode=='prac'?null:guessWho(lv);addLine(t,mode=='prac'?'me':'heard',g,!!g);clearTimeout(timer);const often=$('often').value;timer=setTimeout(afterPause,mode=='prac'?1500:often=='freeze'?6000:often=='turn'?(isQ(t)&&g!='me'?900:2500):1200)}}else live+=r[0].transcript}
   seq++;$('live').textContent=live;inUtt=!!live;if(live)clearTimeout(timer);};
  rec.onerror=e=>{if(e.error=='not-allowed'){note('Microphone blocked. Allow it in Safari settings for this site.');stopAll()}};
  rec.onend=()=>{if(on)setTimeout(()=>{if(on)try{listen()}catch(x){}},250)};
@@ -335,13 +335,16 @@ function listen(){rec=new R();rec.continuous=true;rec.interimResults=true;rec.la
 setInterval(()=>{if(on&&rec&&!speaking&&Date.now()-lastEvt>30000){lastEvt=Date.now();try{rec.abort()}catch(e){}}},5000);
 async function keepAwake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(on&&document.visibilityState=='visible')keepAwake()});
-function afterPause(){if(!on)return;if(mode=='prac'){practiceTurn(false);return}const gap=$('often').value=='freeze'?15:+$('often').value;if(Date.now()-lastCueAt<gap*1000)return;askCue(false)}
+const isQ=t=>/\?\s*$|^(how|what|why|when|where|who|do|did|does|are|is|was|were|can|could|would|will|have|has|should)\b/i.test(t.trim());
+function afterPause(){if(!on)return;if(mode=='prac'){practiceTurn(false);return}const often=$('often').value;
+ if(often=='turn'){const last=lines.filter(l=>l.kind=='heard').slice(-1)[0];if(!last||last.who=='me'&&!last.guess)return;if(last.who=='me'&&!isQ(last.t))return;if(Date.now()-lastCueAt<8000)return;askCue(false);return}
+ const gap=often=='freeze'?15:+often;if(Date.now()-lastCueAt<gap*1000)return;askCue(false)}
 const popCue=()=>{const el=document.querySelector('.cue');el.className='cue';void el.offsetWidth;el.className='cue pop'};
 const likes=()=>{try{return JSON.parse(store.get('coach_likes','{"up":[],"down":[]}'))}catch(e){return{up:[],down:[]}}};
 const rateUI=()=>{$('rate').hidden=!lastCue||isPolice();$('up').setAttribute('aria-pressed','false');$('down').setAttribute('aria-pressed','false')};
 const rate=k=>{if(!lastCue)return;const L=likes(),o=k=='up'?'down':'up';L[o]=L[o].filter(x=>x!=lastCue);if(!L[k].includes(lastCue))L[k].push(lastCue);L[k]=L[k].slice(-8);store.set('coach_likes',JSON.stringify(L));$('up').setAttribute('aria-pressed',k=='up');$('down').setAttribute('aria-pressed',k=='down')};
 $('up').onclick=()=>rate('up');$('down').onclick=()=>rate('down');$('resetLikes').onclick=()=>{store.del('coach_likes');$('resetLikes').textContent='Done, forgotten'};
-const showCue=c=>{if($('xmas').checked&&!isPolice())chime();lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent='CUE';popCue();addLine(c,'cue');rateUI()};
+const showCue=c=>{if($('xmas').checked&&!isPolice())chime();lastCue=c;lastCueAt=Date.now();$('cue').textContent=c;$('cueLabel').textContent=$('often').value=='turn'&&!isPolice()&&mode=='real'?'YOUR TURN · TRY SAYING':'CUE';popCue();addLine(c,'cue');rateUI()};
 
 // ---- free test mode ----
 const DEMO=[[/\$|\bprice|dollars|cost|pay\b/i,['Ask for their best price','Stay quiet and let them talk','Ask what is included']],
@@ -369,7 +372,7 @@ const policeCue=()=>POLICE.find(p=>p[0].test(lastSaid()))[1];
 let labelFix=null;
 async function claudeCue(manual){const heard=lines.filter(l=>l.kind=='heard').slice(-12);const ask=$('whoOn').checked&&heard.length>0;
  const numbered=heard.map((l,i)=>`${i+1}. ${l.who?'('+(l.who=='me'?'sounds like the user':'sounds like the other person')+') ':''}${l.t}`).join('\n');
- const t=await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped "Cue me now", so always give a cue.':'Give a cue only if it would clearly help.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your cue (or NONE), on the next line write MOOD: and one word for the mood right now. Then on another line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:'\n\nAfter your cue (or NONE), on a second line write MOOD: and one word for the mood right now.'}`,ask?90:50,SYS);
+ const t=await claude(`${context()}\n\nRecent conversation, oldest first:\n${recent(18)||'(nothing yet)'}\n\n${manual?'The user tapped "Cue me now", so always give a cue.':$('often').value=='turn'?'It is probably the user\'s turn to talk now: the other person just asked something or paused. Instead of a 3 to 8 word cue, give a short thing the user could say next, up to 12 words, in plain spoken English that fits the conversation. If the last line was clearly the user talking and nobody is waiting on them, reply NONE.':'Give a cue only if it would clearly help.'}${ask?`\n\nAlso, these heard lines have no reliable speaker labels:\n${numbered}\nAfter your cue (or NONE), on the next line write MOOD: and one word for the mood right now. Then on another line write WHO: and one letter per numbered line, U for the user or T for the other person, like WHO: TUT`:'\n\nAfter your cue (or NONE), on a second line write MOOD: and one word for the mood right now.'}`,ask?90:50,SYS);
  const m=t.match(/WHO:\s*([UT\s,]+)/i);if(m){const ls=m[1].replace(/[^UT]/gi,'').toUpperCase();heard.forEach((l,i)=>{const c=ls[i];if(c){l.who=c=='U'?'me':'them';l.guess=false;render(l)}})}
  const md=t.match(/MOOD:\s*([A-Za-z-]+)/i);if(md){$('mood').textContent=md[1].toLowerCase();$('moodRow').hidden=false}
  return t.split('\n').filter(x=>!/^(WHO|MOOD):/i.test(x.trim())).join('\n');}
